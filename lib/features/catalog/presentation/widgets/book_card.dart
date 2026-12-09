@@ -29,7 +29,10 @@ class BookCard extends ConsumerWidget {
 
     return Semantics(
       button: true,
+      excludeSemantics: true,
       label: '${book.title} by ${book.author}. $badge',
+      onTap: onTap,
+      onLongPress: onLongPress,
       child: Material(
         color: theme.colorScheme.surfaceContainer,
         clipBehavior: Clip.antiAlias,

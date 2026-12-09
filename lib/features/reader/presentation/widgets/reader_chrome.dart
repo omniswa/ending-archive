@@ -132,7 +132,11 @@ class _ScrubberState extends State<_Scrubber> {
           ),
           TextButton(
             onPressed: widget.onPrompt,
-            child: Text('$page / $count · ${(page * 100 / count).floor()}%'),
+            child: Text(
+              count > 0
+                  ? '$page / $count · ${(page * 100 / count).floor()}%'
+                  : '$page',
+            ),
           ),
         ],
       ),

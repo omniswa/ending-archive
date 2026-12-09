@@ -45,4 +45,13 @@ final class LibraryBook {
     position: position,
     lastReadAt: lastReadAt,
   );
+
+  LibraryBook withPosition(ReadingPosition value, DateTime at) => LibraryBook(
+    book: book,
+    localFileName: localFileName,
+    downloadedVersion: downloadedVersion,
+    downloadedUrl: downloadedUrl,
+    position: value,
+    lastReadAt: at,
+  );
 }

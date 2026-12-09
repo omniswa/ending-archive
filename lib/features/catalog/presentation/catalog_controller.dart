@@ -85,3 +85,8 @@ final allBooksProvider = Provider<AsyncValue<List<LibraryBook>>>((ref) {
   }
   return const AsyncLoading();
 });
+
+final visibleBooksProvider = Provider<AsyncValue<List<LibraryBook>>>((ref) {
+  final query = ref.watch(catalogQueryProvider);
+  return ref.watch(allBooksProvider).whenData(query.apply);
+});

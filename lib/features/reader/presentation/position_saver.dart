@@ -1,12 +1,14 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import '../../library/domain/reading_position.dart';
-import '../../library/presentation/library_controller.dart';
+
+typedef SavePosition = Future<void> Function(int id, ReadingPosition position);
 
 class PositionSaver {
-  PositionSaver({required this.library, required this.bookId});
+  PositionSaver({required this._save, required this.bookId});
 
-  final LibraryController library;
+  final SavePosition _save;
   final int bookId;
 
   ReadingPosition? _pending;
@@ -20,9 +22,20 @@ class PositionSaver {
 
   void flush() {
     _timer?.cancel();
+    _timer = null;
     final position = _pending;
     if (position == null) return;
     _pending = null;
-    scheduleMicrotask(() => library.savePosition(bookId, position));
+    scheduleMicrotask(() async {
+      try {
+        await _save(bookId, position);
+      } on Object catch (error, stack) {
+        developer.log(
+          'Could not save reading position',
+          error: error,
+          stackTrace: stack,
+        );
+      }
+    });
   }
 }

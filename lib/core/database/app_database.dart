@@ -5,13 +5,15 @@ import 'package:sqflite/sqflite.dart';
 
 abstract final class AppDatabase {
   static const String booksTable = 'books';
+  static const String textPaginationCacheTable = 'text_pagination_cache';
   static const int _schemaVersion = 1;
 
   static Future<Database> open(Directory directory) {
     return openDatabase(
       p.join(directory.path, 'ending_archive.db'),
       version: _schemaVersion,
-      onCreate: (db, version) => db.execute('''
+      onCreate: (db, version) async {
+        await db.execute('''
         CREATE TABLE $booksTable (
           id INTEGER PRIMARY KEY,
           title TEXT NOT NULL,
@@ -30,9 +32,23 @@ abstract final class AppDatabase {
           offset_x REAL,
           offset_y REAL,
           zoom REAL,
-          last_read_at INTEGER
+          last_read_at INTEGER,
+          char_offset INTEGER
         )
-      '''),
+      ''');
+        await _createTextPaginationCacheTable(db);
+      },
     );
+  }
+
+  static Future<void> _createTextPaginationCacheTable(Database db) {
+    return db.execute('''
+      CREATE TABLE IF NOT EXISTS $textPaginationCacheTable (
+        book_id INTEGER NOT NULL,
+        cache_key TEXT NOT NULL,
+        page_ranges TEXT NOT NULL,
+        PRIMARY KEY (book_id, cache_key)
+      )
+    ''');
   }
 }

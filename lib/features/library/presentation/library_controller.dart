@@ -39,8 +39,12 @@ class LibraryController extends AsyncNotifier<Map<int, LibraryBook>> {
   }
 
   Future<void> savePosition(int id, ReadingPosition position) async {
-    await _repository.savePosition(id, position, DateTime.now());
-    await reload();
+    final at = DateTime.now();
+    await _repository.savePosition(id, position, at);
+    final current = state.value;
+    final item = current?[id];
+    if (current == null || item == null) return;
+    state = AsyncData({...current, id: item.withPosition(position, at)});
   }
 
   Future<void> deleteDownload(int id) async {

@@ -42,8 +42,8 @@ Future<void> openBook(
     needsDownload = update;
   }
 
-  if (!needsDownload && item.localFormat == BookFormat.unsupported ||
-      needsDownload && item.book.format == BookFormat.unsupported) {
+  if ((!needsDownload && item.localFormat == BookFormat.unsupported) ||
+      (needsDownload && item.book.format == BookFormat.unsupported)) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('This file format is not supported.')),
     );

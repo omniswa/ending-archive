@@ -50,7 +50,7 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
   void initState() {
     super.initState();
     _saver = PositionSaver(
-      library: ref.read(libraryProvider.notifier),
+      save: ref.read(libraryProvider.notifier).savePosition,
       bookId: widget.item.book.id,
     );
     _controller.addListener(_queueCapture);
@@ -259,9 +259,7 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
           const ArchiveMessage(
             icon: Icons.broken_image_outlined,
             title: 'This book will not open',
-            message:
-                'The file may be damaged or password protected. Remove the '
-                'download (long-press the book) and try again.',
+            message: 'The file may be damaged. Remove the download (long-press the book) and try again.',
           ),
     );
   }

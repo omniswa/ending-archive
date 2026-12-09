@@ -49,7 +49,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final books = ref.watch(allBooksProvider);
+    final books = ref.watch(visibleBooksProvider);
     final query = ref.watch(catalogQueryProvider);
     final offline = ref.watch(
       catalogProvider.select((c) => c.value?.fromCache ?? c.hasError),
@@ -58,6 +58,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       drawer: const ArchiveDrawer(),
       appBar: AppBar(
+        titleSpacing: 0,
         title: _searching
             ? TextField(
                 controller: _search,
@@ -69,10 +70,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
                 onChanged: ref.read(catalogQueryProvider.notifier).search,
               )
-            : Text(
-                query.filter == BookFilter.all
-                    ? 'Ending Archive'
-                    : query.filter.label,
+            : Row(
+                children: [
+                  Icon(Icons.auto_stories_outlined),
+                  const SizedBox(width: 6),
+                  Text(
+                    query.filter == BookFilter.all
+                        ? 'Ending Archive'
+                        : query.filter.label,
+                  ),
+                ],
               ),
         actions: [
           IconButton(
@@ -105,7 +112,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     onAction: ref.read(catalogProvider.notifier).refresh,
                   ),
                 ),
-                data: (items) => _buildGrid(query.apply(items), query),
+                data: (items) => _buildGrid(items, query),
               ),
             ),
           ),

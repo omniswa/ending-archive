@@ -103,8 +103,7 @@ abstract final class AppTheme {
         shape: Border(bottom: BorderSide(color: rule)),
         titleTextStyle: TextStyle(
           fontFamily: serif,
-          fontSize: 21,
-          fontStyle: FontStyle.italic,
+          fontSize: 20,
           color: onSurface,
         ),
       ),

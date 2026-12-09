@@ -21,7 +21,7 @@ Android SDK and NDK, JDK 17+, and an Android device or emulator (API 24+).
    <uses-permission android:name="android.permission.INTERNET"/>
    ```
    Optionally set `android:label="Ending Archive"` on `<application>`.
-5. Fetch, check and run:
+4. Fetch, check and run:
    ```sh
    flutter pub get
    flutter analyze

@@ -68,8 +68,8 @@ class LibraryRepositoryImpl implements LibraryRepository {
       throw const DownloadFailed('This file format is not supported.');
     }
     await _booksDir.create(recursive: true);
-    final safeVersion = base64Url.encode(utf8.encode(book.version));
-    final fileName = '${book.id}_$safeVersion.${book.format.extension}';
+    final fileName =
+        '${book.id}_${DateTime.now().millisecondsSinceEpoch}.${book.format.extension}';
     final target = File(p.join(_booksDir.path, fileName));
     final partial = File('${target.path}.part');
     final cancelToken = CancelToken();
@@ -85,21 +85,29 @@ class LibraryRepositoryImpl implements LibraryRepository {
       await _validate(partial, book.format);
       final previous = await _localFileName(book.id);
       await partial.rename(target.path);
-      await _db.update(
-        _table,
-        {
-          'local_file': fileName,
-          'download_status': 'downloaded',
-          'downloaded_version': book.version,
-          'downloaded_url': book.fileUrl.toString(),
-          'page_count': null,
-          'offset_x': null,
-          'offset_y': null,
-          'zoom': null,
-        },
-        where: 'id = ?',
-        whereArgs: [book.id],
-      );
+      await _db.transaction((txn) async {
+        await txn.delete(
+          AppDatabase.textPaginationCacheTable,
+          where: 'book_id = ?',
+          whereArgs: [book.id],
+        );
+        await txn.update(
+          _table,
+          {
+            'local_file': fileName,
+            'download_status': 'downloaded',
+            'downloaded_version': book.version,
+            'downloaded_url': book.fileUrl.toString(),
+            'page_count': null,
+            'offset_x': null,
+            'offset_y': null,
+            'zoom': null,
+            'char_offset': null,
+          },
+          where: 'id = ?',
+          whereArgs: [book.id],
+        );
+      });
       if (previous != null && previous != fileName) {
         await _deleteFile(previous);
       }
@@ -141,13 +149,23 @@ class LibraryRepositoryImpl implements LibraryRepository {
   Future<void> deleteDownload(int id) async {
     final name = await _localFileName(id);
     if (name != null) await _deleteFile(name);
-    await _db.update(_table, _noDownload, where: 'id = ?', whereArgs: [id]);
+    await _db.transaction((txn) async {
+      await txn.delete(
+        AppDatabase.textPaginationCacheTable,
+        where: 'book_id = ?',
+        whereArgs: [id],
+      );
+      await txn.update(_table, _noDownload, where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   @override
   Future<void> deleteAllDownloads() async {
     if (await _booksDir.exists()) await _booksDir.delete(recursive: true);
-    await _db.update(_table, _noDownload);
+    await _db.transaction((txn) async {
+      await txn.delete(AppDatabase.textPaginationCacheTable);
+      await txn.update(_table, _noDownload);
+    });
   }
 
   @override
@@ -165,6 +183,7 @@ class LibraryRepositoryImpl implements LibraryRepository {
         'offset_x': position.offsetX,
         'offset_y': position.offsetY,
         'zoom': position.zoom,
+        'char_offset': position.charOffset,
         'last_read_at': at.millisecondsSinceEpoch,
       },
       where: 'id = ?',
@@ -182,6 +201,7 @@ class LibraryRepositoryImpl implements LibraryRepository {
         'offset_x': null,
         'offset_y': null,
         'zoom': null,
+        'char_offset': null,
         'last_read_at': null,
       },
       where: id == null ? null : 'id = ?',
@@ -237,6 +257,7 @@ class LibraryRepositoryImpl implements LibraryRepository {
         offsetX: (row['offset_x'] as num?)?.toDouble(),
         offsetY: (row['offset_y'] as num?)?.toDouble(),
         zoom: (row['zoom'] as num?)?.toDouble(),
+        charOffset: row['char_offset'] as int?,
       );
     }
 

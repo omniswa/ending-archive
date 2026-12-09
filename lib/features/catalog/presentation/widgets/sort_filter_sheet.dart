@@ -51,11 +51,9 @@ class _SortFilterSheet extends ConsumerWidget {
               children: [
                 for (final filter in BookFilter.values)
                   ChoiceChip(
-                    label: Text(switch (filter) {
-                      BookFilter.all => 'All',
-                      BookFilter.downloaded => 'Downloaded',
-                      _ => filter.label,
-                    }),
+                    label: Text(
+                      filter == BookFilter.all ? 'All' : filter.label,
+                    ),
                     selected: query.filter == filter,
                     onSelected: (_) => controller.filter(filter),
                   ),

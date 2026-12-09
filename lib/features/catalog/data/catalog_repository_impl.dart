@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
@@ -34,7 +35,7 @@ class CatalogRepositoryImpl implements CatalogRepository {
         ),
       );
       final body = response.data ?? '';
-      final books = _parse(body);
+      final books = await _parse(body);
       await _writeCache(body);
       return CatalogSnapshot(
         books: books,
@@ -56,7 +57,7 @@ class CatalogRepositoryImpl implements CatalogRepository {
     try {
       if (await _cacheFile.exists()) {
         return CatalogSnapshot(
-          books: _parse(await _cacheFile.readAsString()),
+          books: await _parse(await _cacheFile.readAsString()),
           fromCache: true,
           syncedAt: await _cacheFile.lastModified(),
         );
@@ -81,26 +82,39 @@ class CatalogRepositoryImpl implements CatalogRepository {
     }
   }
 
-  List<Book> _parse(String body) {
-    final decoded = jsonDecode(body);
-    if (decoded is! List<Object?>) {
-      throw const FormatException('Catalog root must be a list');
+  static const int _isolateThreshold = 64 * 1024;
+
+  Future<List<Book>> _parse(String body) async {
+    if (body.length < _isolateThreshold) {
+      return _parseCatalog(body, _resolver.base);
     }
-    final books = <int, Book>{};
-    for (final entry in decoded) {
-      try {
-        if (entry is! Map<String, Object?>) {
-          throw const FormatException('Entry is not an object');
-        }
-        final book = BookDto.fromJson(entry, _resolver);
-        books[book.id] = book;
-      } on FormatException catch (error) {
-        developer.log('Skipping catalog entry', error: error);
-      }
-    }
-    if (books.isEmpty && decoded.isNotEmpty) {
-      throw const FormatException('No readable entries in catalog');
-    }
-    return books.values.toList(growable: false);
+    return _parseInBackground(body, _resolver.base);
   }
+}
+
+Future<List<Book>> _parseInBackground(String body, Uri base) =>
+    Isolate.run(() => _parseCatalog(body, base));
+
+List<Book> _parseCatalog(String body, Uri base) {
+  final resolver = UrlResolver(base);
+  final decoded = jsonDecode(body);
+  if (decoded is! List<Object?>) {
+    throw const FormatException('Catalog root must be a list');
+  }
+  final books = <int, Book>{};
+  for (final entry in decoded) {
+    try {
+      if (entry is! Map<String, Object?>) {
+        throw const FormatException('Entry is not an object');
+      }
+      final book = BookDto.fromJson(entry, resolver);
+      books[book.id] = book;
+    } on FormatException catch (error) {
+      developer.log('Skipping catalog entry', error: error);
+    }
+  }
+  if (books.isEmpty && decoded.isNotEmpty) {
+    throw const FormatException('No readable entries in catalog');
+  }
+  return books.values.toList(growable: false);
 }

@@ -14,7 +14,7 @@ enum BookSort {
 
 enum BookFilter {
   all('All Books'),
-  downloaded('Library'),
+  downloaded('Downloaded'),
   unread('Unread'),
   inProgress('In Progress'),
   lastRead('Last Read');

@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/di/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/archive_message.dart';
 import '../../library/domain/library_book.dart';
@@ -12,13 +12,14 @@ import '../../library/domain/reading_position.dart';
 import '../../library/presentation/library_controller.dart';
 import '../../settings/domain/reader_settings.dart';
 import '../../settings/presentation/settings_controller.dart';
+import '../data/text_pagination_cache.dart';
+import '../domain/text_decoder.dart';
 import '../domain/text_paginator.dart';
 import 'position_saver.dart';
 import 'reader_style.dart';
 import 'widgets/customization_sheet.dart';
 import 'widgets/reader_chrome.dart';
 
-/// Basic reader for `.txt` entries: swipe between viewport-fitted pages.
 class TextReaderView extends ConsumerStatefulWidget {
   const TextReaderView({required this.item, required this.file, super.key});
 
@@ -32,8 +33,8 @@ class TextReaderView extends ConsumerStatefulWidget {
 class _TextReaderViewState extends ConsumerState<TextReaderView>
     with WidgetsBindingObserver {
   late final PositionSaver _saver;
+  late final TextPaginationCache _paginationCache;
   late final Future<String> _source = _load();
-  StreamIterator<String>? _sourceIterator;
   final ValueNotifier<ReadingPosition?> _position = ValueNotifier(null);
   Future<PaginatedText?>? _pagination;
   PaginationCancellationToken? _paginationCancellation;
@@ -50,20 +51,24 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
   _paginationKey;
   PageController? _pager;
   ScrollController? _scrollController;
-  double _scrollPageExtent = 0;
+
+  List<TextPageRange>? _pages;
+
+  late int? _anchor = widget.item.position?.charOffset;
+
+  bool _restoring = false;
   double _scrollPageStride = 0;
   bool _chromeVisible = true;
-  int? _lastPageCount;
   int? _pendingPage;
   int _pagesGenerated = 0;
   int _paginationGeneration = 0;
-  bool _positionSyncScheduled = false;
 
   @override
   void initState() {
     super.initState();
+    _paginationCache = TextPaginationCache(ref.read(databaseProvider));
     _saver = PositionSaver(
-      library: ref.read(libraryProvider.notifier),
+      save: ref.read(libraryProvider.notifier).savePosition,
       bookId: widget.item.book.id,
     );
     WidgetsBinding.instance.addObserver(this);
@@ -72,8 +77,6 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    final sourceIterator = _sourceIterator;
-    if (sourceIterator != null) unawaited(sourceIterator.cancel());
     _paginationCancellation?.cancel();
     _saver.flush();
     _pager?.dispose();
@@ -89,28 +92,12 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
   }
 
   Future<String> _load() async {
-    final iterator = StreamIterator(
-      widget.file.openRead().transform(const Utf8Decoder(allowMalformed: true)),
-    );
-    _sourceIterator = iterator;
-    final buffer = StringBuffer();
-    while (await iterator.moveNext()) {
-      if (!mounted) {
-        await iterator.cancel();
-        return '';
-      }
-      buffer.write(iterator.current);
-    }
-    if (!mounted) return '';
-    final source = buffer.toString();
     final stat = await widget.file.stat();
+    final source = await loadTextInBackground(widget.file.path);
     if (!mounted) return '';
-    _paginationCacheDocumentKey = jsonEncode([
-      widget.file.absolute.path,
-      stat.size,
-      stat.modified.microsecondsSinceEpoch,
-      source.hashCode,
-    ]);
+    _paginationCacheDocumentKey =
+        '${widget.file.absolute.path}|${stat.size}|'
+        '${stat.modified.microsecondsSinceEpoch}';
     return source;
   }
 
@@ -147,6 +134,16 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
       () => paginateText(
         source,
         cacheKey: _paginationCacheDocumentKey,
+        loadCachedPages: (key, sourceLength) => _paginationCache.read(
+          bookId: widget.item.book.id,
+          cacheKey: key,
+          sourceLength: sourceLength,
+        ),
+        saveCachedPages: (key, pages) => _paginationCache.write(
+          bookId: widget.item.book.id,
+          cacheKey: key,
+          pages: pages,
+        ),
         cancellationToken: cancellationToken,
         maxWidth: maxWidth,
         maxHeight: maxHeight,
@@ -167,32 +164,71 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
     );
   }
 
-  void _record(int page, int count) {
-    final next = ReadingPosition(page: page, pageCount: count);
+  // ---- Position -------------------------------------------------------------
+
+  int _pageForAnchor(List<TextPageRange> pages) {
+    final anchor = _anchor;
+    if (anchor != null) return pageIndexForOffset(pages, anchor) + 1;
+    final legacy = widget.item.position?.page ?? 1;
+    return legacy.clamp(1, pages.length).toInt();
+  }
+
+  void _record(int page, {int? offset}) {
+    final pages = _pages;
+    if (pages == null) return;
+    final index = (page - 1).clamp(0, pages.length - 1).toInt();
+    final range = pages[index];
+    final anchor =
+        offset != null && offset >= range.start && offset <= range.end
+        ? offset
+        : range.start;
+    _anchor = anchor;
+    final next = ReadingPosition(
+      page: index + 1,
+      pageCount: pages.length,
+      charOffset: anchor,
+    );
+    if (next == _position.value) return;
     _position.value = next;
     _saver.schedule(next);
   }
 
   void _onScrollChanged() {
+    if (_restoring) return;
     final controller = _scrollController;
-    final count = _lastPageCount;
+    final pages = _pages;
     if (controller == null ||
         !controller.hasClients ||
-        count == null ||
+        pages == null ||
         _scrollPageStride <= 0) {
       return;
     }
     final page =
         (controller.offset / _scrollPageStride)
             .floor()
-            .clamp(0, count - 1)
+            .clamp(0, pages.length - 1)
             .toInt() +
         1;
-    if (_position.value?.page != page) _record(page, count);
+    if (_position.value?.page != page) _record(page);
+  }
+
+  void _syncPages(List<TextPageRange> pages) {
+    if (identical(_pages, pages)) return;
+    final isFirst = _pages == null;
+    _pages = pages;
+    final page = _pageForAnchor(pages);
+    if (isFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _record(page, offset: _anchor);
+      });
+    } else {
+      _restoring = true;
+      _pendingPage = page;
+    }
   }
 
   void _jumpToPage(int page) {
-    final count = _lastPageCount ?? widget.item.position?.pageCount ?? page;
+    final count = _pages?.length ?? widget.item.position?.pageCount ?? page;
     final targetPage = page.clamp(1, count).toInt();
     if (ref.read(settingsProvider).scrollLayout == ScrollLayout.vertical) {
       final controller = _scrollController;
@@ -209,11 +245,11 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
       return;
     }
     final controller = _pager;
-    if (controller == null) {
+    if (controller?.hasClients != true) {
       _pendingPage = targetPage;
     } else {
       _pendingPage = null;
-      controller.jumpToPage(targetPage - 1);
+      controller!.jumpToPage(targetPage - 1);
     }
   }
 
@@ -227,58 +263,32 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
       if (!mounted) return;
       final page = _pendingPage;
       if (page == null) return;
-      final targetPage = page.clamp(1, pageCount).toInt();
+      final target = page.clamp(1, pageCount).toInt();
+      var moved = false;
       if (scrollLayout == ScrollLayout.vertical) {
         final controller = _scrollController;
-        if (controller?.hasClients != true || pageStride <= 0) return;
-        _pendingPage = null;
-        controller!.animateTo(
-          (targetPage - 1) * pageStride,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeInOut,
-        );
+        if (controller != null && controller.hasClients && pageStride > 0) {
+          controller.jumpTo((target - 1) * pageStride);
+          moved = true;
+        }
       } else {
         final controller = _pager;
-        if (controller == null) return;
+        if (controller != null && controller.hasClients) {
+          controller.jumpToPage(target - 1);
+          moved = true;
+        }
+      }
+      if (_restoring) {
+        _restoring = false;
         _pendingPage = null;
-        controller.jumpToPage(targetPage - 1);
+        _record(target, offset: _anchor);
+      } else if (moved) {
+        _pendingPage = null;
       }
     });
   }
 
-  void _syncPageCount(
-    int count, {
-    required ScrollLayout scrollLayout,
-    required double pageStride,
-  }) {
-    if (_lastPageCount == count) return;
-    _lastPageCount = count;
-    if (_positionSyncScheduled) return;
-    _positionSyncScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _positionSyncScheduled = false;
-      if (!mounted) return;
-      final scrollController = _scrollController;
-      final pager = _pager;
-      final currentPage = switch (scrollLayout) {
-        ScrollLayout.vertical when scrollController?.hasClients == true =>
-          (scrollController!.offset / pageStride).floor() + 1,
-        ScrollLayout.horizontal when pager?.hasClients == true =>
-          (pager!.page?.round() ?? 0) + 1,
-        _ => _position.value?.page ?? widget.item.position?.page ?? 1,
-      };
-      final page = currentPage.clamp(1, _lastPageCount!).toInt();
-      if (page != currentPage) {
-        if (scrollLayout == ScrollLayout.vertical &&
-            scrollController?.hasClients == true) {
-          scrollController!.jumpTo((page - 1) * pageStride);
-        } else if (pager?.hasClients == true) {
-          pager!.jumpToPage(page - 1);
-        }
-      }
-      _record(page, _lastPageCount!);
-    });
-  }
+  // ---- UI -------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +299,9 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
           (!spacingChanged || next.scrollLayout != ScrollLayout.vertical)) {
         return;
       }
-      final page = _position.value?.page ?? widget.item.position?.page ?? 1;
+      final pages = _pages;
+      if (pages == null) return;
+      final page = _pageForAnchor(pages);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (next.scrollLayout == ScrollLayout.vertical &&
@@ -342,21 +354,6 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
                             (settings.scrollLayout == ScrollLayout.vertical
                                 ? settings.pageGap
                                 : 0);
-                        if (_scrollPageExtent != 0 &&
-                            _scrollPageExtent != pageExtent &&
-                            _scrollController?.hasClients == true) {
-                          final page =
-                              _position.value?.page ??
-                              widget.item.position?.page ??
-                              1;
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (!mounted ||
-                                _scrollController?.hasClients != true) {
-                              return;
-                            }
-                            _scrollController!.jumpTo((page - 1) * pageStride);
-                          });
-                        }
                         final textStyle = DefaultTextStyle.of(context).style
                             .merge(
                               TextStyle(
@@ -371,7 +368,6 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
                           maxWidth: (constraints.maxWidth - horizontalPadding)
                               .clamp(1.0, double.infinity)
                               .toDouble(),
-
                           maxHeight: (constraints.maxHeight - verticalPadding)
                               .clamp(1.0, double.infinity)
                               .toDouble(),
@@ -416,12 +412,9 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
                               );
                             }
                             final pages = result.pages;
-                            final initialPage =
-                                (_position.value?.page ??
-                                        widget.item.position?.page ??
-                                        1)
-                                    .clamp(1, pages.length)
-                                    .toInt();
+                            _syncPages(pages);
+                            final initialPage = _pageForAnchor(pages);
+
                             Widget buildPage(BuildContext context, int index) {
                               final range = pages[index];
                               final pageText = result.source
@@ -457,7 +450,6 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
                             final Widget reader;
                             if (settings.scrollLayout ==
                                 ScrollLayout.vertical) {
-                              _scrollPageExtent = pageExtent;
                               _scrollPageStride = pageStride;
                               final controller = _scrollController ??=
                                   ScrollController(
@@ -490,16 +482,12 @@ class _TextReaderViewState extends ConsumerState<TextReaderView>
                               reader = PageView.builder(
                                 controller: controller,
                                 itemCount: pages.length,
-                                onPageChanged: (index) =>
-                                    _record(index + 1, pages.length),
+                                onPageChanged: (index) {
+                                  if (!_restoring) _record(index + 1);
+                                },
                                 itemBuilder: buildPage,
                               );
                             }
-                            _syncPageCount(
-                              pages.length,
-                              scrollLayout: settings.scrollLayout,
-                              pageStride: pageStride,
-                            );
                             _applyPendingJump(
                               pageCount: pages.length,
                               scrollLayout: settings.scrollLayout,

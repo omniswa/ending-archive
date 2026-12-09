@@ -65,7 +65,7 @@ class AboutScreen extends ConsumerWidget {
           ),
           _Action(
             icon: Icons.cached,
-            label: 'Clear cache catalog',
+            label: 'Clear catalog cache',
             run: () => ref.read(catalogRepositoryProvider).clearCache(),
           ),
           _Action(
