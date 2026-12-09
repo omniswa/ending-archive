@@ -1,4 +1,3 @@
-/// Where the reader stopped. [page] is 1-indexed.
 final class ReadingPosition {
   const ReadingPosition({
     required this.page,
@@ -10,12 +9,8 @@ final class ReadingPosition {
 
   final int page;
   final int pageCount;
-
-  /// View centre relative to the page rectangle (0 = left/top, 1 = right/bottom).
   final double? offsetX;
   final double? offsetY;
-
-  /// Zoom relative to the fitted size, so it survives screen size changes.
   final double? zoom;
 
   double get percent =>

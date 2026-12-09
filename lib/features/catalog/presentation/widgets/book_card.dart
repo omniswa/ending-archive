@@ -49,15 +49,14 @@ class BookCard extends ConsumerWidget {
                   cacheKey: CoverCache.keyFor(book),
                   cacheManager: ref.watch(coverCacheProvider).manager,
                   fit: BoxFit.cover,
-                  // Decode at display size to keep memory low.
-                  memCacheWidth: (constraints.maxWidth *
-                          MediaQuery.devicePixelRatioOf(context))
-                      .round(),
+                  memCacheWidth:
+                      (constraints.maxWidth *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
                   placeholder: (context, url) => const _CoverFallback(),
                   errorWidget: (context, url, error) => const _CoverFallback(),
                 ),
               ),
-              // Ink splashes stay visible because these layers are translucent.
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -85,16 +84,18 @@ class BookCard extends ConsumerWidget {
                       book.title,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(color: ArchivePalette.parchment),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: ArchivePalette.parchment,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       book.author,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: ArchivePalette.parchmentSoft),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: ArchivePalette.parchmentSoft,
+                      ),
                     ),
                     if (download is DownloadRunning || item.isInProgress) ...[
                       const SizedBox(height: 8),
@@ -142,9 +143,7 @@ class _Badge extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         child: Text(
           label,
-          style: Theme.of(context)
-              .textTheme
-              .labelSmall
+          style: Theme.of(context).textTheme.labelSmall
               ?.copyWith(color: ArchivePalette.parchment),
         ),
       ),

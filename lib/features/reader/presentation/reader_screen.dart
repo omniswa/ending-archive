@@ -10,7 +10,6 @@ import 'pdf_reader_view.dart';
 import 'reader_style.dart';
 import 'text_reader_view.dart';
 
-/// Picks the engine for the file and applies the reading-mode theme.
 class ReaderScreen extends ConsumerWidget {
   const ReaderScreen({required this.item, required this.file, super.key});
 

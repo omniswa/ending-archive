@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-/// Table of contents from the PDF's embedded bookmarks.
 Future<PdfDest?> showOutlineSheet(
   BuildContext context,
   List<PdfOutlineNode> outline,

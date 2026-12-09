@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Opens the SQLite store. Table access lives in the feature data layers.
 abstract final class AppDatabase {
   static const String booksTable = 'books';
   static const int _schemaVersion = 1;

@@ -34,7 +34,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
         ),
       );
       final body = response.data ?? '';
-      // Parse before caching so a bad response never replaces a good copy.
       final books = _parse(body);
       await _writeCache(body);
       return CatalogSnapshot(
@@ -82,7 +81,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
     }
   }
 
-  /// Skips malformed entries, but rejects a catalog with no valid entry at all.
   List<Book> _parse(String body) {
     final decoded = jsonDecode(body);
     if (decoded is! List<Object?>) {

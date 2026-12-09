@@ -92,7 +92,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
           'download_status': 'downloaded',
           'downloaded_version': book.version,
           'downloaded_url': book.fileUrl.toString(),
-          // A new edition may paginate differently.
           'page_count': null,
           'offset_x': null,
           'offset_y': null,
@@ -116,7 +115,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
     }
   }
 
-  /// Rejects truncated or wrong content, such as a captive-portal HTML page.
   Future<void> _validate(File file, BookFormat format) async {
     final length = await file.length();
     if (length == 0) {
@@ -233,7 +231,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
     if (page != null) {
       position = ReadingPosition(
         page: page,
-        // After an update the count is unknown until the book is reopened.
         pageCount:
             pageCount ??
             (percent != null && percent > 0 ? (page / percent).round() : page),

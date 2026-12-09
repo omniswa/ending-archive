@@ -1,4 +1,3 @@
-/// An error with a message that is safe to show to the reader.
 sealed class Failure implements Exception {
   const Failure(this.message);
 

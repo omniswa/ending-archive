@@ -27,7 +27,6 @@ enum AppThemeMode {
   final String label;
 }
 
-/// Global display settings. The default constructor is the factory default.
 final class ReaderSettings {
   const ReaderSettings({
     this.readingMode = ReadingMode.original,
@@ -45,10 +44,8 @@ final class ReaderSettings {
   final ReadingMode readingMode;
   final ScrollLayout scrollLayout;
 
-  /// Gap between pages, in logical pixels.
   final double pageGap;
 
-  /// Used by the plain-text reader only.
   final double fontSize;
   final AppThemeMode themeMode;
 
@@ -80,13 +77,8 @@ final class ReaderSettings {
       other.themeMode == themeMode;
 
   @override
-  int get hashCode => Object.hash(
-        readingMode,
-        scrollLayout,
-        pageGap,
-        fontSize,
-        themeMode,
-      );
+  int get hashCode =>
+      Object.hash(readingMode, scrollLayout, pageGap, fontSize, themeMode);
 }
 
 abstract interface class SettingsRepository {

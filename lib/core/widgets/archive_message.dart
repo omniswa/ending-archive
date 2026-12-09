@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Shared empty / error state.
 class ArchiveMessage extends StatelessWidget {
   const ArchiveMessage({
     required this.icon,
@@ -36,8 +35,9 @@ class ArchiveMessage extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               message,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             if (actionLabel != null) ...[

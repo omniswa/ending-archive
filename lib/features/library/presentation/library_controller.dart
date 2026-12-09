@@ -20,10 +20,9 @@ final libraryRepositoryProvider = Provider<LibraryRepository>(
 
 final libraryProvider =
     AsyncNotifierProvider<LibraryController, Map<int, LibraryBook>>(
-  LibraryController.new,
-);
+      LibraryController.new,
+    );
 
-/// Local state for every known book, mirrored from SQLite.
 class LibraryController extends AsyncNotifier<Map<int, LibraryBook>> {
   LibraryRepository get _repository => ref.read(libraryRepositoryProvider);
 
@@ -67,7 +66,6 @@ sealed class DownloadState {
 final class DownloadRunning extends DownloadState {
   const DownloadRunning(this.fraction);
 
-  /// Null while the server has not reported a total size.
   final double? fraction;
 }
 
@@ -79,8 +77,8 @@ final class DownloadError extends DownloadState {
 
 final downloadsProvider =
     NotifierProvider<DownloadsController, Map<int, DownloadState>>(
-  DownloadsController.new,
-);
+      DownloadsController.new,
+    );
 
 class DownloadsController extends Notifier<Map<int, DownloadState>> {
   final Map<int, Completer<void>> _cancellers = {};
@@ -89,11 +87,8 @@ class DownloadsController extends Notifier<Map<int, DownloadState>> {
   @override
   Map<int, DownloadState> build() => const {};
 
-  /// Resolves to true on success. Concurrent calls share one transfer.
   Future<bool> start(Book book) {
     return _running[book.id] ??= _run(book).whenComplete(() {
-      // Block body on purpose: returning the removed future would make this
-      // future wait on itself.
       _running.remove(book.id);
     });
   }
@@ -109,18 +104,22 @@ class DownloadsController extends Notifier<Map<int, DownloadState>> {
     _set(book.id, const DownloadRunning(null));
     var lastPercent = -1;
     try {
-      await ref.read(libraryRepositoryProvider).download(
-        book,
-        cancelSignal: canceller.future,
-        onProgress: (received, total) {
-          if (total <= 0) return;
-          final percent = received * 100 ~/ total;
-          // Rebuild at most once per percentage point.
-          if (percent == lastPercent) return;
-          lastPercent = percent;
-          _set(book.id, DownloadRunning((received / total).clamp(0.0, 1.0)));
-        },
-      );
+      await ref
+          .read(libraryRepositoryProvider)
+          .download(
+            book,
+            cancelSignal: canceller.future,
+            onProgress: (received, total) {
+              if (total <= 0) return;
+              final percent = received * 100 ~/ total;
+              if (percent == lastPercent) return;
+              lastPercent = percent;
+              _set(
+                book.id,
+                DownloadRunning((received / total).clamp(0.0, 1.0)),
+              );
+            },
+          );
       await ref.read(libraryProvider.notifier).reload();
       _set(book.id, null);
       return true;

@@ -1,7 +1,6 @@
 import '../../../core/utils/url_resolver.dart';
 import '../domain/book.dart';
 
-/// Parses one `books.json` entry.
 abstract final class BookDto {
   static Book fromJson(Map<String, Object?> json, UrlResolver resolver) {
     final id = json['id'];

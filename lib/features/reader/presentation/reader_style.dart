@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../settings/domain/reader_settings.dart';
 
-/// Page filter and matching chrome colours for a reading mode.
 final class ReaderStyle {
   const ReaderStyle({
     required this.background,
@@ -44,22 +43,50 @@ final class ReaderStyle {
     ),
   };
 
-  /// Maps white to warm paper (248,238,219) and black to dark ink (36,23,14).
   static const List<double> _sepia = [
-    0.8314, 0, 0, 0, 36, //
-    0, 0.8431, 0, 0, 23, //
-    0, 0, 0.8039, 0, 14, //
-    0, 0, 0, 1, 0,
+    0.8314,
+    0,
+    0,
+    0,
+    36,
+    0,
+    0.8431,
+    0,
+    0,
+    23,
+    0,
+    0,
+    0.8039,
+    0,
+    14,
+    0,
+    0,
+    0,
+    1,
+    0,
   ];
 
-  /// Hue-preserving inversion: v = c - 2·luma + 1, then scaled so white becomes
-  /// (21,17,14) and black becomes (255,244,220). Colour pictures keep their hue
-  /// instead of turning into photographic negatives.
   static const List<double> _night = [
-    0.5274, -1.3126, -0.1326, 0, 255, //
-    -0.3784, -0.3832, -0.1285, 0, 244, //
-    -0.3436, -1.1556, 0.6912, 0, 220, //
-    0, 0, 0, 1, 0,
+    0.5274,
+    -1.3126,
+    -0.1326,
+    0,
+    255,
+    -0.3784,
+    -0.3832,
+    -0.1285,
+    0,
+    244,
+    -0.3436,
+    -1.1556,
+    0.6912,
+    0,
+    220,
+    0,
+    0,
+    0,
+    1,
+    0,
   ];
 
   final Color background;

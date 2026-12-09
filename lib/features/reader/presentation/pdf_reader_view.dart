@@ -41,8 +41,6 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
 
   List<PdfOutlineNode> _outline = const [];
   bool _chromeVisible = true;
-
-  /// False while opening or re-laying out, so transient views are not saved.
   bool _tracking = false;
   bool _captureQueued = false;
   Timer? _relayoutTimer;
@@ -77,7 +75,6 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
 
   // ---- Position tracking ----------------------------------------------------
 
-  /// The controller can notify during layout, so capture afterwards.
   void _queueCapture() {
     if (_captureQueued) return;
     _captureQueued = true;
@@ -106,7 +103,6 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
     _saver.schedule(next);
   }
 
-  /// Zoom at which [page] fits the viewport width.
   double _fitZoom(int page) {
     final rect = _controller.layout.pageLayouts[page - 1];
     final view = _controller.viewSize;
@@ -117,13 +113,11 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
     PdfDocument document,
     PdfViewerController controller,
   ) async {
-    // Let the initial page jump settle before refining the viewport.
     await Future<void>.delayed(_relayoutDelay);
     if (!mounted || !controller.isReady) return;
     await _restore(widget.item.position);
     if (!mounted) return;
     _tracking = true;
-    // Records the page count and marks the book as opened.
     _position.value = null;
     _capture();
     _onPageChanged(controller.pageNumber);
@@ -159,7 +153,6 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
 
   // ---- Settings changes -----------------------------------------------------
 
-  /// Keeps the reader on the same page when the layout changes.
   void _onSettingsChanged(ReaderSettings? previous, ReaderSettings next) {
     if (previous == null ||
         previous.scrollLayout == next.scrollLayout &&
@@ -180,7 +173,6 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
     });
   }
 
-  /// Page-swipe layout fits whole pages; fit-width is applied on page changes.
   void _onPageChanged(int? page) {
     final settings = ref.read(settingsProvider);
     _fitTimer?.cancel();

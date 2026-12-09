@@ -65,7 +65,7 @@ class AboutScreen extends ConsumerWidget {
           ),
           _Action(
             icon: Icons.cached,
-            label: 'Clear cached catalog',
+            label: 'Clear cache catalog',
             run: () => ref.read(catalogRepositoryProvider).clearCache(),
           ),
           _Action(
@@ -85,7 +85,6 @@ class AboutScreen extends ConsumerWidget {
   }
 }
 
-/// A destructive action behind a confirmation.
 class _Action extends StatelessWidget {
   const _Action({required this.icon, required this.label, required this.run});
 

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-/// "Ending Archive": warm paper, lamp-lit ink, brass and oxblood.
 abstract final class ArchivePalette {
   static const Color paper = Color(0xFFF3EBDD);
   static const Color paperRaised = Color(0xFFFBF6EC);
@@ -18,31 +17,30 @@ abstract final class ArchivePalette {
 }
 
 abstract final class AppTheme {
-  // Android's built-in families: no font downloads, so typography works offline.
   static const String serif = 'serif';
   static const String sans = 'sans-serif';
 
   static ThemeData light() => _build(
-        brightness: Brightness.light,
-        surface: ArchivePalette.paper,
-        raised: ArchivePalette.paperRaised,
-        onSurface: ArchivePalette.ink,
-        muted: ArchivePalette.inkSoft,
-        rule: ArchivePalette.rule,
-        accent: ArchivePalette.oxblood,
-        onAccent: ArchivePalette.paperRaised,
-      );
+    brightness: Brightness.light,
+    surface: ArchivePalette.paper,
+    raised: ArchivePalette.paperRaised,
+    onSurface: ArchivePalette.ink,
+    muted: ArchivePalette.inkSoft,
+    rule: ArchivePalette.rule,
+    accent: ArchivePalette.oxblood,
+    onAccent: ArchivePalette.paperRaised,
+  );
 
   static ThemeData dark() => _build(
-        brightness: Brightness.dark,
-        surface: ArchivePalette.night,
-        raised: ArchivePalette.nightRaised,
-        onSurface: ArchivePalette.parchment,
-        muted: ArchivePalette.parchmentSoft,
-        rule: ArchivePalette.nightRule,
-        accent: ArchivePalette.brass,
-        onAccent: ArchivePalette.night,
-      );
+    brightness: Brightness.dark,
+    surface: ArchivePalette.night,
+    raised: ArchivePalette.nightRaised,
+    onSurface: ArchivePalette.parchment,
+    muted: ArchivePalette.parchmentSoft,
+    rule: ArchivePalette.nightRule,
+    accent: ArchivePalette.brass,
+    onAccent: ArchivePalette.night,
+  );
 
   static ThemeData _build({
     required Brightness brightness,
@@ -54,26 +52,27 @@ abstract final class AppTheme {
     required Color accent,
     required Color onAccent,
   }) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: accent,
-      brightness: brightness,
-    ).copyWith(
-      primary: accent,
-      onPrimary: onAccent,
-      secondary: accent,
-      onSecondary: onAccent,
-      secondaryContainer: accent.withValues(alpha: 0.18),
-      onSecondaryContainer: onSurface,
-      surface: surface,
-      onSurface: onSurface,
-      onSurfaceVariant: muted,
-      surfaceContainerLow: raised,
-      surfaceContainer: raised,
-      surfaceContainerHigh: raised,
-      surfaceContainerHighest: raised,
-      outline: muted,
-      outlineVariant: rule,
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: accent,
+          brightness: brightness,
+        ).copyWith(
+          primary: accent,
+          onPrimary: onAccent,
+          secondary: accent,
+          onSecondary: onAccent,
+          secondaryContainer: accent.withValues(alpha: 0.18),
+          onSecondaryContainer: onSurface,
+          surface: surface,
+          onSurface: onSurface,
+          onSurfaceVariant: muted,
+          surfaceContainerLow: raised,
+          surfaceContainer: raised,
+          surfaceContainerHigh: raised,
+          surfaceContainerHighest: raised,
+          outline: muted,
+          outlineVariant: rule,
+        );
 
     final base = ThemeData(
       useMaterial3: true,
@@ -83,10 +82,10 @@ abstract final class AppTheme {
     );
 
     TextStyle? serifStyle(TextStyle? style) => style?.copyWith(
-          fontFamily: serif,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
-        );
+      fontFamily: serif,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.2,
+    );
 
     final text = base.textTheme;
     return base.copyWith(

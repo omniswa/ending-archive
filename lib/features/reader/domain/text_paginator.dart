@@ -37,7 +37,6 @@ const _maxCachedPaginations = 8;
 const _maxCachedPageRanges = 50000;
 var _cachedPageRangeCount = 0;
 
-/// Splits text into pages whose rendered height fits the available viewport.
 Future<PaginatedText?> paginateText(
   String source, {
   String? cacheKey,

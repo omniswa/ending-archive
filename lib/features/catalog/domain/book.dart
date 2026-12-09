@@ -7,7 +7,6 @@ enum BookFormat {
 
   final String extension;
 
-  /// Chosen from the URL path. A path with no extension is assumed to be a PDF.
   static BookFormat fromUri(Uri uri) {
     final name = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
     final dot = name.lastIndexOf('.');
@@ -20,7 +19,6 @@ enum BookFormat {
   }
 }
 
-/// One catalog entry with its URLs already resolved.
 final class Book {
   const Book({
     required this.id,

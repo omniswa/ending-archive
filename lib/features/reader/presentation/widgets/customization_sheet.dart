@@ -13,9 +13,7 @@ Future<void> showCustomizationSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    // The sheet paints itself so it can follow the reading mode live.
     backgroundColor: Colors.transparent,
-    // Keep the page visible so changes can be previewed live.
     barrierColor: Colors.black26,
     builder: (_) => _CustomizationSheet(isPdf: isPdf),
   );

@@ -1,7 +1,6 @@
 import '../../catalog/domain/book.dart';
 import 'reading_position.dart';
 
-/// A book plus everything this device knows about it.
 final class LibraryBook {
   const LibraryBook({
     required this.book,
@@ -34,17 +33,16 @@ final class LibraryBook {
 
   double get progress => position?.percent ?? 0;
 
-  /// Format of the file on disk, which can differ from a newer remote one.
   BookFormat get localFormat => localFileName == null
       ? book.format
       : BookFormat.fromUri(Uri(path: localFileName));
 
   LibraryBook withBook(Book value) => LibraryBook(
-        book: value,
-        localFileName: localFileName,
-        downloadedVersion: downloadedVersion,
-        downloadedUrl: downloadedUrl,
-        position: position,
-        lastReadAt: lastReadAt,
-      );
+    book: value,
+    localFileName: localFileName,
+    downloadedVersion: downloadedVersion,
+    downloadedUrl: downloadedUrl,
+    position: position,
+    lastReadAt: lastReadAt,
+  );
 }

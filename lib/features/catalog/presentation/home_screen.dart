@@ -37,7 +37,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  /// Ignores repeat taps while a book is already being opened.
   Future<void> _open(LibraryBook item) async {
     if (_opening) return;
     _opening = true;
@@ -59,7 +58,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       drawer: const ArchiveDrawer(),
       appBar: AppBar(
-        // The leading hamburger button comes from the drawer.
         title: _searching
             ? TextField(
                 controller: _search,
@@ -203,7 +201,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-/// Lets pull-to-refresh work on empty and error states.
 class _Scrollable extends StatelessWidget {
   const _Scrollable({required this.child});
 

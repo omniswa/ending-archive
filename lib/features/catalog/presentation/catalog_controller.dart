@@ -23,14 +23,13 @@ final coverCacheProvider = Provider<CoverCache>((ref) => CoverCache());
 
 final catalogProvider =
     AsyncNotifierProvider<CatalogController, CatalogSnapshot>(
-  CatalogController.new,
-);
+      CatalogController.new,
+    );
 
 class CatalogController extends AsyncNotifier<CatalogSnapshot> {
   @override
   Future<CatalogSnapshot> build() => _load();
 
-  /// Keeps the current list on screen while syncing.
   Future<void> refresh() async {
     state = await AsyncValue.guard(_load);
   }
@@ -48,8 +47,8 @@ class CatalogController extends AsyncNotifier<CatalogSnapshot> {
 
 final catalogQueryProvider =
     NotifierProvider<CatalogQueryController, CatalogQuery>(
-  CatalogQueryController.new,
-);
+      CatalogQueryController.new,
+    );
 
 class CatalogQueryController extends Notifier<CatalogQuery> {
   @override
@@ -62,8 +61,6 @@ class CatalogQueryController extends Notifier<CatalogQuery> {
   void filter(BookFilter value) => state = state.copyWith(filter: value);
 }
 
-/// Catalog entries merged with local state, plus downloaded books that have
-/// since been removed from the remote catalog.
 final allBooksProvider = Provider<AsyncValue<List<LibraryBook>>>((ref) {
   final catalog = ref.watch(catalogProvider);
   final records = ref.watch(libraryProvider).value ?? const {};
@@ -81,7 +78,6 @@ final allBooksProvider = Provider<AsyncValue<List<LibraryBook>>>((ref) {
 
   if (snapshot != null) return AsyncData(merge(snapshot.books));
   if (catalog.hasError) {
-    // Even without any catalog, downloaded books stay readable.
     final local = merge(const []);
     return local.isNotEmpty
         ? AsyncData(local)

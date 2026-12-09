@@ -23,7 +23,6 @@ Future<void> main() async {
 
   runApp(
     ProviderScope(
-      // Failures are surfaced to the reader with explicit retry actions.
       retry: (retryCount, error) => null,
       overrides: [
         documentsDirectoryProvider.overrideWithValue(documents),

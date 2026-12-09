@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../library/domain/reading_position.dart';
 import 'jump_to_page_dialog.dart';
 
-/// Overlay app bar and page scrubber shared by both reader engines.
 class ReaderChrome extends StatelessWidget {
   const ReaderChrome({
     required this.visible,
@@ -106,7 +105,6 @@ class _Scrubber extends StatefulWidget {
 }
 
 class _ScrubberState extends State<_Scrubber> {
-  /// Page under the thumb while dragging; the viewer moves only on release.
   double? _drag;
 
   @override

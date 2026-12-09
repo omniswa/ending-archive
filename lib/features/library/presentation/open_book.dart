@@ -8,7 +8,6 @@ import '../../reader/presentation/reader_screen.dart';
 import '../domain/library_book.dart';
 import 'library_controller.dart';
 
-/// Downloads or updates if needed, then opens the reader.
 Future<void> openBook(
   BuildContext context,
   WidgetRef ref,
@@ -56,7 +55,6 @@ Future<void> openBook(
     if (!downloaded || !context.mounted) return;
   }
 
-  // Re-read: a download changes the file name and resets the viewport.
   final records = await ref.read(libraryProvider.future);
   final fresh = records[item.book.id];
   if (fresh == null) return;
@@ -93,7 +91,6 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
   @override
   void initState() {
     super.initState();
-    // Providers must not be modified while the tree is building.
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 

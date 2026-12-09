@@ -8,7 +8,6 @@ import 'package:sqflite/sqflite.dart';
 import '../config/app_config.dart';
 import '../utils/url_resolver.dart';
 
-// The three providers below are initialised in main() and overridden there.
 final documentsDirectoryProvider = Provider<Directory>(
   (ref) => throw UnimplementedError('documentsDirectoryProvider not set'),
 );
