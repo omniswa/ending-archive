@@ -37,7 +37,7 @@ class BookCard extends ConsumerWidget {
         color: theme.colorScheme.surfaceContainer,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(4),
           side: BorderSide(color: theme.colorScheme.outlineVariant),
         ),
         child: InkWell(

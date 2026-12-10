@@ -37,21 +37,22 @@ final class LibraryBook {
       ? book.format
       : BookFormat.fromUri(Uri(path: localFileName));
 
-  LibraryBook withBook(Book value) => LibraryBook(
-    book: value,
-    localFileName: localFileName,
-    downloadedVersion: downloadedVersion,
-    downloadedUrl: downloadedUrl,
-    position: position,
-    lastReadAt: lastReadAt,
-  );
-
-  LibraryBook withPosition(ReadingPosition value, DateTime at) => LibraryBook(
-    book: book,
-    localFileName: localFileName,
-    downloadedVersion: downloadedVersion,
-    downloadedUrl: downloadedUrl,
-    position: value,
-    lastReadAt: at,
+  /// Returns a copy with the given fields replaced. Fields can be replaced but
+  /// not cleared; clearing local state goes through the repository, which
+  /// reloads from the database.
+  LibraryBook copyWith({
+    Book? book,
+    String? localFileName,
+    String? downloadedVersion,
+    String? downloadedUrl,
+    ReadingPosition? position,
+    DateTime? lastReadAt,
+  }) => LibraryBook(
+    book: book ?? this.book,
+    localFileName: localFileName ?? this.localFileName,
+    downloadedVersion: downloadedVersion ?? this.downloadedVersion,
+    downloadedUrl: downloadedUrl ?? this.downloadedUrl,
+    position: position ?? this.position,
+    lastReadAt: lastReadAt ?? this.lastReadAt,
   );
 }

@@ -27,7 +27,12 @@ class LibraryController extends AsyncNotifier<Map<int, LibraryBook>> {
   LibraryRepository get _repository => ref.read(libraryRepositoryProvider);
 
   @override
-  Future<Map<int, LibraryBook>> build() => _repository.loadAll();
+  Future<Map<int, LibraryBook>> build() async {
+    // Downloads whose files were removed behind our back (cleared storage,
+    // file manager) must not keep showing as SAVED.
+    await _repository.reconcileDownloads();
+    return _repository.loadAll();
+  }
 
   Future<void> reload() async {
     state = AsyncData(await _repository.loadAll());
@@ -44,7 +49,10 @@ class LibraryController extends AsyncNotifier<Map<int, LibraryBook>> {
     final current = state.value;
     final item = current?[id];
     if (current == null || item == null) return;
-    state = AsyncData({...current, id: item.withPosition(position, at)});
+    state = AsyncData({
+      ...current,
+      id: item.copyWith(position: position, lastReadAt: at),
+    });
   }
 
   Future<void> deleteDownload(int id) async {
@@ -85,60 +93,71 @@ final downloadsProvider =
     );
 
 class DownloadsController extends Notifier<Map<int, DownloadState>> {
-  final Map<int, Completer<void>> _cancellers = {};
+  final Map<int, StreamSubscription<DownloadProgress>> _subscriptions = {};
+  final Map<int, Completer<bool>> _finishers = {};
   final Map<int, Future<bool>> _running = {};
 
   @override
   Map<int, DownloadState> build() => const {};
 
+  /// Starts (or joins) the download of [book]. Resolves to true on success.
   Future<bool> start(Book book) {
     return _running[book.id] ??= _run(book).whenComplete(() {
       _running.remove(book.id);
     });
   }
 
+  /// Cancels a running download. The partial file is kept so the next attempt
+  /// can resume it.
   void cancel(int id) {
-    final canceller = _cancellers[id];
-    if (canceller != null && !canceller.isCompleted) canceller.complete();
+    final subscription = _subscriptions.remove(id);
+    if (subscription == null) return;
+    unawaited(subscription.cancel());
+    _set(id, null);
+    final finisher = _finishers.remove(id);
+    if (finisher != null && !finisher.isCompleted) finisher.complete(false);
   }
 
   Future<bool> _run(Book book) async {
-    final canceller = Completer<void>();
-    _cancellers[book.id] = canceller;
+    final finished = Completer<bool>();
+    _finishers[book.id] = finished;
     _set(book.id, const DownloadRunning(null));
+
     var lastPercent = -1;
-    try {
-      await ref
-          .read(libraryRepositoryProvider)
-          .download(
-            book,
-            cancelSignal: canceller.future,
-            onProgress: (received, total) {
-              if (total <= 0) return;
-              final percent = received * 100 ~/ total;
-              if (percent == lastPercent) return;
-              lastPercent = percent;
-              _set(
-                book.id,
-                DownloadRunning((received / total).clamp(0.0, 1.0)),
-              );
-            },
-          );
+    _subscriptions[book.id] = ref
+        .read(libraryRepositoryProvider)
+        .download(book)
+        .listen(
+          (progress) {
+            final fraction = progress.fraction;
+            if (fraction == null) return;
+            final percent = (fraction * 100).floor();
+            if (percent == lastPercent) return;
+            lastPercent = percent;
+            _set(book.id, DownloadRunning(fraction));
+          },
+          onError: (Object error) {
+            _set(book.id, switch (error) {
+              DownloadCancelled() => null,
+              Failure(:final message) => DownloadError(message),
+              _ => const DownloadError('The download failed.'),
+            });
+            if (!finished.isCompleted) finished.complete(false);
+          },
+          onDone: () {
+            if (!finished.isCompleted) finished.complete(true);
+          },
+          cancelOnError: true,
+        );
+
+    final ok = await finished.future;
+    _subscriptions.remove(book.id);
+    _finishers.remove(book.id);
+    if (ok) {
       await ref.read(libraryProvider.notifier).reload();
       _set(book.id, null);
-      return true;
-    } on DownloadCancelled {
-      _set(book.id, null);
-      return false;
-    } on Failure catch (failure) {
-      _set(book.id, DownloadError(failure.message));
-      return false;
-    } on Exception {
-      _set(book.id, const DownloadError('The download failed.'));
-      return false;
-    } finally {
-      _cancellers.remove(book.id);
     }
+    return ok;
   }
 
   void _set(int id, DownloadState? value) {

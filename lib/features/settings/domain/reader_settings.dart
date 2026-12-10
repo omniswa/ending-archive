@@ -17,6 +17,15 @@ enum ScrollLayout {
   final String label;
 }
 
+enum TextAlignment {
+  left('Left'),
+  justified('Justified');
+
+  const TextAlignment(this.label);
+
+  final String label;
+}
+
 enum AppThemeMode {
   system('System'),
   light('Light'),
@@ -33,6 +42,7 @@ final class ReaderSettings {
     this.scrollLayout = ScrollLayout.vertical,
     this.pageGap = 8,
     this.fontSize = 18,
+    this.textAlignment = TextAlignment.left,
     this.themeMode = AppThemeMode.system,
   });
 
@@ -47,6 +57,7 @@ final class ReaderSettings {
   final double pageGap;
 
   final double fontSize;
+  final TextAlignment textAlignment;
   final AppThemeMode themeMode;
 
   ReaderSettings copyWith({
@@ -54,6 +65,7 @@ final class ReaderSettings {
     ScrollLayout? scrollLayout,
     double? pageGap,
     double? fontSize,
+    TextAlignment? textAlignment,
     AppThemeMode? themeMode,
   }) {
     return ReaderSettings(
@@ -63,6 +75,7 @@ final class ReaderSettings {
       fontSize: (fontSize ?? this.fontSize)
           .clamp(minFontSize, maxFontSize)
           .toDouble(),
+      textAlignment: textAlignment ?? this.textAlignment,
       themeMode: themeMode ?? this.themeMode,
     );
   }
@@ -74,11 +87,19 @@ final class ReaderSettings {
       other.scrollLayout == scrollLayout &&
       other.pageGap == pageGap &&
       other.fontSize == fontSize &&
+      other.textAlignment == textAlignment &&
       other.themeMode == themeMode;
 
   @override
   int get hashCode =>
-      Object.hash(readingMode, scrollLayout, pageGap, fontSize, themeMode);
+      Object.hash(
+        readingMode,
+        scrollLayout,
+        pageGap,
+        fontSize,
+        textAlignment,
+        themeMode,
+      );
 }
 
 abstract interface class SettingsRepository {

@@ -63,7 +63,7 @@ class _CustomizationSheet extends ConsumerWidget {
                   labelOf: (v) => v.label,
                   onSelected: (v) => update((s) => s.copyWith(scrollLayout: v)),
                 ),
-                if (isPdf || settings.scrollLayout == ScrollLayout.vertical)
+                if (settings.scrollLayout == ScrollLayout.vertical)
                   _Stepper(
                     label: 'Page spacing',
                     value: settings.pageGap,
@@ -81,14 +81,15 @@ class _CustomizationSheet extends ConsumerWidget {
                     step: 2,
                     onChanged: (v) => update((s) => s.copyWith(fontSize: v)),
                   ),
-                const SizedBox(height: 12),
-                _Choice(
-                  label: 'App theme',
-                  values: AppThemeMode.values,
-                  selected: settings.themeMode,
-                  labelOf: (v) => v.label,
-                  onSelected: (v) => update((s) => s.copyWith(themeMode: v)),
-                ),
+                if (!isPdf)
+                  _Choice(
+                    label: 'Text alignment',
+                    values: TextAlignment.values,
+                    selected: settings.textAlignment,
+                    labelOf: (v) => v.label,
+                    onSelected: (v) =>
+                        update((s) => s.copyWith(textAlignment: v)),
+                  ),
                 Center(
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.restore),

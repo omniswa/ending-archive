@@ -20,7 +20,9 @@ abstract final class AppTheme {
   static const String serif = 'serif';
   static const String sans = 'sans-serif';
 
-  static ThemeData light() => _build(
+  // Static finals are initialised lazily, once. Building a ThemeData runs
+  // ColorScheme.fromSeed, which is too expensive to repeat on every rebuild.
+  static final ThemeData _light = _build(
     brightness: Brightness.light,
     surface: ArchivePalette.paper,
     raised: ArchivePalette.paperRaised,
@@ -31,7 +33,7 @@ abstract final class AppTheme {
     onAccent: ArchivePalette.paperRaised,
   );
 
-  static ThemeData dark() => _build(
+  static final ThemeData _dark = _build(
     brightness: Brightness.dark,
     surface: ArchivePalette.night,
     raised: ArchivePalette.nightRaised,
@@ -41,6 +43,10 @@ abstract final class AppTheme {
     accent: ArchivePalette.brass,
     onAccent: ArchivePalette.night,
   );
+
+  static ThemeData light() => _light;
+
+  static ThemeData dark() => _dark;
 
   static ThemeData _build({
     required Brightness brightness,
@@ -99,8 +105,9 @@ abstract final class AppTheme {
         backgroundColor: surface,
         foregroundColor: onSurface,
         surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        shape: Border(bottom: BorderSide(color: rule)),
+        elevation: 2,
+        shadowColor: Colors.black26,
+        scrolledUnderElevation: 1,
         titleTextStyle: TextStyle(
           fontFamily: serif,
           fontSize: 20,

@@ -3,47 +3,10 @@
 An Android-only Flutter e-book reader for the catalog at
 `https://ending-archive.github.io/books.json`.
 
-## Setup
-
-Requirements: Flutter **3.50 or newer** (Dart 3.14+), Android Studio or the
-Android SDK and NDK, JDK 17+, and an Android device or emulator (API 24+).
-
-1. Generate the Android host project in a new folder:
-   ```sh
-   flutter create --platforms=android --org com.endingarchive ending_archive
-   ```
-2. Copy `lib/` (delete the generated one first), `pubspec.yaml`,
-   `analysis_options.yaml` and `README.md` from this package into it.
-3. **Add the internet permission** to `android/app/src/main/AndroidManifest.xml`,
-   directly inside `<manifest>`. Without it, release builds cannot reach the
-   archive (debug builds get it from a separate manifest, which hides this).
-   ```xml
-   <uses-permission android:name="android.permission.INTERNET"/>
-   ```
-   Optionally set `android:label="Ending Archive"` on `<application>`.
-4. Fetch, check and run:
-   ```sh
-   flutter pub get
-   flutter analyze
-   flutter run
-   flutter build apk --release   # signing: see Flutter's Android deployment guide
-   ```
-
 ## Architecture
 
 Feature-first, with `domain` (entities and repository contracts), `data`
 (implementations) and `presentation` (Riverpod controllers and widgets).
-
-```
-lib/
-  main.dart, app.dart          bootstrap and dependency overrides
-  core/                        config, URL resolver, errors, database, DI, theme
-  features/
-    catalog/                   books.json sync and cache, search/sort/filter, home
-    library/                   SQLite records, downloads, versions, progress
-    reader/                    PDF and text readers, scrubber, contents, settings sheet
-    settings/                  display preferences, About & Storage
-```
 
 * **State:** Riverpod 3 `Notifier` / `AsyncNotifier` with immutable models,
   `AsyncValue` for loading and errors, and a sealed `DownloadState`.

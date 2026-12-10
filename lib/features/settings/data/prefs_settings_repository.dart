@@ -39,6 +39,11 @@ class PrefsSettingsRepository implements SettingsRepository {
           defaults.scrollLayout,
         ),
         themeMode: pick(AppThemeMode.values, 'themeMode', defaults.themeMode),
+        textAlignment: pick(
+          TextAlignment.values,
+          'textAlignment',
+          defaults.textAlignment,
+        ),
         pageGap: number('pageGap'),
         fontSize: number('fontSize'),
       );
@@ -56,6 +61,7 @@ class PrefsSettingsRepository implements SettingsRepository {
         'scrollLayout': settings.scrollLayout.name,
         'pageGap': settings.pageGap,
         'fontSize': settings.fontSize,
+        'textAlignment': settings.textAlignment.name,
         'themeMode': settings.themeMode.name,
       }),
     );

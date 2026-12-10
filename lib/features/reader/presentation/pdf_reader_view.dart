@@ -156,7 +156,8 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
   void _onSettingsChanged(ReaderSettings? previous, ReaderSettings next) {
     if (previous == null ||
         previous.scrollLayout == next.scrollLayout &&
-            previous.pageGap == next.pageGap) {
+            (next.scrollLayout != ScrollLayout.vertical ||
+                previous.pageGap == next.pageGap)) {
       return;
     }
     final anchor = _position.value?.page;
@@ -184,7 +185,7 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
     _fitTimer = Timer(_relayoutDelay, () {
       if (!mounted || !_controller.isReady) return;
       final matrix = _controller.calcMatrixFitWidthForPage(pageNumber: page);
-      if (matrix != null) _controller.goTo(matrix);
+      if (matrix != null) unawaited(_controller.goTo(matrix));
     });
   }
 
@@ -245,7 +246,7 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
       pageDropShadow: const BoxShadow(color: Color(0x33000000), blurRadius: 6),
       layoutStrategy: SequentialPagesLayout(
         scrollDirection: horizontal ? Axis.horizontal : Axis.vertical,
-        spacing: settings.pageGap,
+        spacing: horizontal ? 0 : settings.pageGap,
         margin: 0,
         fitMode: horizontal ? PdfFitMode.fit : PdfFitMode.fill,
       ),

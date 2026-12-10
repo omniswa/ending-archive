@@ -70,7 +70,7 @@ final allBooksProvider = Provider<AsyncValue<List<LibraryBook>>>((ref) {
     final listed = {for (final book in books) book.id};
     return [
       for (final book in books)
-        records[book.id]?.withBook(book) ?? LibraryBook(book: book),
+        records[book.id]?.copyWith(book: book) ?? LibraryBook(book: book),
       for (final record in records.values)
         if (record.isDownloaded && !listed.contains(record.book.id)) record,
     ];

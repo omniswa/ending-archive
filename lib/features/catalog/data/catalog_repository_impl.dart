@@ -18,11 +18,15 @@ class CatalogRepositoryImpl implements CatalogRepository {
     required this._dio,
     required Directory directory,
     required this._resolver,
-  }) : _cacheFile = File(p.join(directory.path, 'books.json'));
+  }) : _cacheFile = File(p.join(directory.path, 'books.json')),
+       _validatorFile = File(p.join(directory.path, 'books.json.validators'));
 
   final Dio _dio;
   final UrlResolver _resolver;
   final File _cacheFile;
+
+  /// Remembers the ETag / Last-Modified of the cached copy, for revalidation.
+  final File _validatorFile;
 
   @override
   Future<CatalogSnapshot> load() async {
@@ -31,35 +35,83 @@ class CatalogRepositoryImpl implements CatalogRepository {
         AppConfig.catalogUri,
         options: Options(
           responseType: ResponseType.plain,
-          headers: const {'Cache-Control': 'no-cache'},
+          headers: {'Cache-Control': 'no-cache', ...await _validators()},
+          // 304 is a success here, not an error.
+          validateStatus: (status) =>
+              status != null &&
+              ((status >= 200 && status < 300) || status == 304),
         ),
       );
+
+      if (response.statusCode == 304) {
+        final snapshot = await _readCache(problem: null);
+        if (snapshot != null) {
+          await _touchCache();
+          return CatalogSnapshot(
+            books: snapshot.books,
+            fromCache: true,
+            syncedAt: DateTime.now(),
+          );
+        }
+        // The cache vanished after we sent its validators; fall through to a
+        // plain re-download on the next refresh.
+        throw const CatalogUnavailable();
+      }
+
       final body = response.data ?? '';
       final books = await _parse(body);
-      await _writeCache(body);
+      await _writeCache(body, response.headers);
       return CatalogSnapshot(
         books: books,
         fromCache: false,
         syncedAt: DateTime.now(),
       );
+    } on DioException catch (error, stack) {
+      developer.log('Catalog sync failed', error: error, stackTrace: stack);
+      return _fallback(
+        error.type == DioExceptionType.badResponse
+            ? CatalogProblem.serverError
+            : CatalogProblem.offline,
+      );
+    } on FormatException catch (error, stack) {
+      developer.log('Catalog is malformed', error: error, stackTrace: stack);
+      return _fallback(CatalogProblem.invalidContent);
+    } on Failure {
+      rethrow;
     } on Exception catch (error, stack) {
       developer.log('Catalog sync failed', error: error, stackTrace: stack);
-      return _loadCached();
+      return _fallback(CatalogProblem.offline);
     }
   }
 
   @override
   Future<void> clearCache() async {
     if (await _cacheFile.exists()) await _cacheFile.delete();
+    if (await _validatorFile.exists()) await _validatorFile.delete();
   }
 
-  Future<CatalogSnapshot> _loadCached() async {
+  Future<CatalogSnapshot> _fallback(CatalogProblem problem) async {
+    final snapshot = await _readCache(problem: problem);
+    if (snapshot != null) return snapshot;
+    throw CatalogUnavailable(switch (problem) {
+      CatalogProblem.offline => 'The archive could not be reached.',
+      CatalogProblem.serverError =>
+        'The archive returned an error. Try again later.',
+      CatalogProblem.invalidContent =>
+        'The archive sent a catalog this app cannot read.',
+    });
+  }
+
+  Future<CatalogSnapshot?> _readCache({
+    required CatalogProblem? problem,
+  }) async {
     try {
       if (await _cacheFile.exists()) {
         return CatalogSnapshot(
           books: await _parse(await _cacheFile.readAsString()),
           fromCache: true,
           syncedAt: await _cacheFile.lastModified(),
+          problem: problem,
         );
       }
     } on Exception catch (error, stack) {
@@ -69,16 +121,53 @@ class CatalogRepositoryImpl implements CatalogRepository {
         stackTrace: stack,
       );
     }
-    throw const CatalogUnavailable();
+    return null;
   }
 
-  Future<void> _writeCache(String body) async {
+  /// Conditional-request headers, only if there is a cache to fall back on.
+  Future<Map<String, String>> _validators() async {
+    try {
+      if (!await _cacheFile.exists() || !await _validatorFile.exists()) {
+        return const {};
+      }
+      final json = jsonDecode(await _validatorFile.readAsString());
+      if (json is! Map<String, Object?>) return const {};
+      final etag = json['etag'];
+      final modified = json['lastModified'];
+      return {
+        if (etag is String && etag.isNotEmpty) 'If-None-Match': etag,
+        if (modified is String && modified.isNotEmpty)
+          'If-Modified-Since': modified,
+      };
+    } on Exception catch (error) {
+      developer.log('Could not read catalog validators', error: error);
+      return const {};
+    }
+  }
+
+  Future<void> _writeCache(String body, Headers headers) async {
     try {
       final temp = File('${_cacheFile.path}.tmp');
       await temp.writeAsString(body, flush: true);
       await temp.rename(_cacheFile.path);
+      await _validatorFile.writeAsString(
+        jsonEncode({
+          'etag': headers.value(HttpHeaders.etagHeader),
+          'lastModified': headers.value(HttpHeaders.lastModifiedHeader),
+        }),
+        flush: true,
+      );
     } on FileSystemException catch (error) {
       developer.log('Could not cache catalog', error: error);
+    }
+  }
+
+  /// Records "validated just now" in the cache file's modification time.
+  Future<void> _touchCache() async {
+    try {
+      await _cacheFile.setLastModified(DateTime.now());
+    } on FileSystemException catch (error) {
+      developer.log('Could not touch catalog cache', error: error);
     }
   }
 

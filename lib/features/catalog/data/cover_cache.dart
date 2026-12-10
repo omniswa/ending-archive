@@ -18,16 +18,27 @@ class CoverCache {
 
   static String keyFor(Book book) => '${book.coverUrl}#v${book.version}';
 
-  Future<void> prefetch(List<Book> books) async {
-    for (final book in books) {
-      try {
-        final key = keyFor(book);
-        if (await manager.getFileFromCache(key) == null) {
-          await manager.downloadFile(book.coverUrl.toString(), key: key);
-        }
-      } on Exception catch (error) {
-        developer.log('Cover prefetch failed', error: error);
+  /// Downloads missing covers with up to [concurrency] requests at a time.
+  Future<void> prefetch(List<Book> books, {int concurrency = 4}) async {
+    var next = 0;
+    Future<void> worker() async {
+      // `next++` has no await in between, so workers never take the same book.
+      while (next < books.length) {
+        await _prefetchOne(books[next++]);
       }
+    }
+
+    await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
+  }
+
+  Future<void> _prefetchOne(Book book) async {
+    try {
+      final key = keyFor(book);
+      if (await manager.getFileFromCache(key) == null) {
+        await manager.downloadFile(book.coverUrl.toString(), key: key);
+      }
+    } on Exception catch (error) {
+      developer.log('Cover prefetch failed', error: error);
     }
   }
 

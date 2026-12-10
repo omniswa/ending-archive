@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../catalog/presentation/catalog_controller.dart';
 import '../../library/presentation/library_controller.dart';
 
@@ -30,8 +29,7 @@ class AboutScreen extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               'Ending Archive keeps its catalog and your books on this device, '
-              'so they remain readable offline.\n\n'
-              'Source: ${AppConfig.baseUri.host}',
+              'so they remain readable offline.',
               style: theme.textTheme.bodyMedium,
             ),
           ),

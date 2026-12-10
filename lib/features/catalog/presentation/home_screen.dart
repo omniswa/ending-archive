@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +8,7 @@ import '../../library/domain/library_book.dart';
 import '../../library/presentation/library_controller.dart';
 import '../../library/presentation/open_book.dart';
 import '../domain/catalog_query.dart';
+import '../domain/catalog_repository.dart';
 import 'catalog_controller.dart';
 import 'widgets/archive_drawer.dart';
 import 'widgets/book_card.dart';
@@ -37,6 +40,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  IconData _filterIcon(BookFilter filter) {
+    return switch (filter) {
+      BookFilter.all => Icons.auto_stories_outlined,
+      BookFilter.downloaded => Icons.download_done_outlined,
+      BookFilter.unread => Icons.mark_email_unread_outlined,
+      BookFilter.inProgress => Icons.play_lesson_outlined,
+      BookFilter.lastRead => Icons.history_outlined,
+    };
+  }
+
   Future<void> _open(LibraryBook item) async {
     if (_opening) return;
     _opening = true;
@@ -51,8 +64,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final books = ref.watch(visibleBooksProvider);
     final query = ref.watch(catalogQueryProvider);
-    final offline = ref.watch(
-      catalogProvider.select((c) => c.value?.fromCache ?? c.hasError),
+    final problem = ref.watch(
+      catalogProvider.select(
+        (c) => c.value?.problem ?? (c.hasError ? CatalogProblem.offline : null),
+      ),
     );
 
     return Scaffold(
@@ -72,8 +87,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               )
             : Row(
                 children: [
-                  Icon(Icons.auto_stories_outlined),
-                  const SizedBox(width: 6),
+                  Icon(_filterIcon(query.filter)),
+                  const SizedBox(width: 8),
                   Text(
                     query.filter == BookFilter.all
                         ? 'Ending Archive'
@@ -96,7 +111,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       body: Column(
         children: [
-          if (offline && books.hasValue) const _OfflineBanner(),
+          if (problem != null && books.hasValue)
+            _OfflineBanner(message: problem.bannerText),
           Expanded(
             child: RefreshIndicator(
               onRefresh: ref.read(catalogProvider.notifier).refresh,
@@ -180,7 +196,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 title: Text(item.isDownloaded ? 'Update copy' : 'Download'),
                 onTap: () {
                   Navigator.pop(sheet);
-                  showDownloadSheet(context, item.book);
+                  unawaited(showDownloadSheet(context, item.book));
                 },
               ),
             if (item.isDownloaded)
@@ -189,7 +205,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 title: const Text('Remove download'),
                 onTap: () {
                   Navigator.pop(sheet);
-                  library.deleteDownload(item.book.id);
+                  unawaited(library.deleteDownload(item.book.id));
                 },
               ),
             if (!item.isUnread)
@@ -198,7 +214,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 title: const Text('Reset reading progress'),
                 onTap: () {
                   Navigator.pop(sheet);
-                  library.resetProgress(id: item.book.id);
+                  unawaited(library.resetProgress(id: item.book.id));
                 },
               ),
           ],
@@ -223,7 +239,9 @@ class _Scrollable extends StatelessWidget {
 }
 
 class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner();
+  const _OfflineBanner({required this.message});
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -232,7 +250,7 @@ class _OfflineBanner extends StatelessWidget {
       width: double.infinity,
       color: scheme.secondaryContainer,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: const Text('Offline: showing the saved catalog.'),
+      child: Text(message),
     );
   }
 }

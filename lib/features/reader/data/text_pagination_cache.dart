@@ -4,12 +4,19 @@ import 'dart:developer' as developer;
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/app_database.dart';
-import '../domain/text_paginator.dart';
+import '../domain/text_page_range.dart';
 
+/// Persists computed pages so reopening a book skips pagination.
+///
+/// Each (font size, orientation, text scale, ...) combination adds an entry,
+/// so only the [maxEntriesPerBook] most recently used ones are kept per book.
 final class TextPaginationCache {
-  const TextPaginationCache(this._database);
+  const TextPaginationCache(this._database, {this.maxEntriesPerBook = 6});
 
   final Database _database;
+  final int maxEntriesPerBook;
+
+  static const String _table = AppDatabase.textPaginationCacheTable;
 
   Future<List<TextPageRange>?> read({
     required int bookId,
@@ -17,7 +24,7 @@ final class TextPaginationCache {
     required int sourceLength,
   }) async {
     final rows = await _database.query(
-      AppDatabase.textPaginationCacheTable,
+      _table,
       columns: ['page_ranges'],
       where: 'book_id = ? AND cache_key = ?',
       whereArgs: [bookId, cacheKey],
@@ -59,13 +66,21 @@ final class TextPaginationCache {
     }
 
     if (pages.isEmpty) return _discard(bookId, cacheKey);
+
+    // Mark as recently used so it survives eviction.
+    await _database.update(
+      _table,
+      {'last_used': DateTime.now().millisecondsSinceEpoch},
+      where: 'book_id = ? AND cache_key = ?',
+      whereArgs: [bookId, cacheKey],
+    );
     return List<TextPageRange>.unmodifiable(pages);
   }
 
   Future<List<TextPageRange>?> _discard(int bookId, String cacheKey) async {
     developer.log('Discarding invalid cached pagination for book $bookId');
     await _database.delete(
-      AppDatabase.textPaginationCacheTable,
+      _table,
       where: 'book_id = ? AND cache_key = ?',
       whereArgs: [bookId, cacheKey],
     );
@@ -77,12 +92,23 @@ final class TextPaginationCache {
     required String cacheKey,
     required List<TextPageRange> pages,
   }) async {
-    await _database.insert(AppDatabase.textPaginationCacheTable, {
-      'book_id': bookId,
-      'cache_key': cacheKey,
-      'page_ranges': jsonEncode([
-        for (final page in pages) [page.start, page.end],
-      ]),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await _database.transaction((txn) async {
+      await txn.insert(_table, {
+        'book_id': bookId,
+        'cache_key': cacheKey,
+        'page_ranges': jsonEncode([
+          for (final page in pages) [page.start, page.end],
+        ]),
+        'last_used': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+      // Evict everything but the most recently used entries for this book.
+      await txn.rawDelete(
+        'DELETE FROM $_table WHERE book_id = ? AND cache_key NOT IN ('
+        'SELECT cache_key FROM $_table WHERE book_id = ? '
+        'ORDER BY last_used DESC LIMIT ?)',
+        [bookId, bookId, maxEntriesPerBook],
+      );
+    });
   }
 }

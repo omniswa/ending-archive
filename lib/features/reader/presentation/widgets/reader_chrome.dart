@@ -108,9 +108,16 @@ class _ScrubberState extends State<_Scrubber> {
   double? _drag;
 
   @override
+  void didUpdateWidget(covariant _Scrubber oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_drag?.round() == widget.position.page) _drag = null;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final count = widget.position.pageCount;
-    final page = _drag?.round() ?? widget.position.page.clamp(1, count);
+    final value = _drag ?? widget.position.page.clamp(1, count).toDouble();
+    final page = value.round();
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       child: Row(
@@ -120,12 +127,17 @@ class _ScrubberState extends State<_Scrubber> {
                 ? Slider(
                     min: 1,
                     max: count.toDouble(),
-                    value: page.toDouble(),
+                    value: value,
                     label: '$page',
                     onChanged: (value) => setState(() => _drag = value),
                     onChangeEnd: (value) {
-                      setState(() => _drag = null);
-                      widget.onJump(value.round());
+                      final target = value.round();
+                      setState(() {
+                        _drag = target == widget.position.page
+                            ? null
+                            : target.toDouble();
+                      });
+                      widget.onJump(target);
                     },
                   )
                 : const SizedBox(height: 48),

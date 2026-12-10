@@ -97,7 +97,12 @@ final class ReaderStyle {
   final Brightness brightness;
   final ColorFilter? pageFilter;
 
-  ThemeData toTheme() {
+  static final Map<ReaderStyle, ThemeData> _themes =
+      Map<ReaderStyle, ThemeData>.identity();
+
+  ThemeData toTheme() => _themes[this] ??= _buildTheme();
+
+  ThemeData _buildTheme() {
     final base = brightness == Brightness.dark
         ? AppTheme.dark()
         : AppTheme.light();
