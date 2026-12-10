@@ -28,31 +28,53 @@ class LibraryController extends AsyncNotifier<Map<int, LibraryBook>> {
 
   @override
   Future<Map<int, LibraryBook>> build() async {
-    // Downloads whose files were removed behind our back (cleared storage,
-    // file manager) must not keep showing as SAVED.
     await _repository.reconcileDownloads();
     return _repository.loadAll();
   }
 
-  Future<void> reload() async {
-    state = AsyncData(await _repository.loadAll());
+  int _readers = 0;
+  final Map<int, ({ReadingPosition position, DateTime at})> _unpublished = {};
+
+  void readerOpened() => _readers++;
+
+  void readerClosed() {
+    if (_readers > 0) _readers--;
+    if (_readers == 0) scheduleMicrotask(_publishProgress);
   }
 
-  Future<void> syncMetadata(List<Book> books) async {
-    await _repository.syncMetadata(books);
-    await reload();
+  Future<void> reload() async {
+    state = AsyncData(await _repository.loadAll());
+    _unpublished.clear();
   }
 
   Future<void> savePosition(int id, ReadingPosition position) async {
     final at = DateTime.now();
     await _repository.savePosition(id, position, at);
+    _unpublished[id] = (position: position, at: at);
+    if (_readers == 0) _publishProgress();
+  }
+
+  void _publishProgress() {
+    if (_unpublished.isEmpty) return;
     final current = state.value;
-    final item = current?[id];
-    if (current == null || item == null) return;
-    state = AsyncData({
-      ...current,
-      id: item.copyWith(position: position, lastReadAt: at),
+    if (current == null) return;
+    final next = {...current};
+    _unpublished.forEach((id, saved) {
+      final item = next[id];
+      if (item != null) {
+        next[id] = item.copyWith(
+          position: saved.position,
+          lastReadAt: saved.at,
+        );
+      }
     });
+    _unpublished.clear();
+    state = AsyncData(next);
+  }
+
+  Future<void> syncMetadata(List<Book> books) async {
+    await _repository.syncMetadata(books);
+    await reload();
   }
 
   Future<void> deleteDownload(int id) async {
@@ -100,22 +122,18 @@ class DownloadsController extends Notifier<Map<int, DownloadState>> {
   @override
   Map<int, DownloadState> build() => const {};
 
-  /// Starts (or joins) the download of [book]. Resolves to true on success.
   Future<bool> start(Book book) {
     return _running[book.id] ??= _run(book).whenComplete(() {
       _running.remove(book.id);
     });
   }
 
-  /// Cancels a running download. The partial file is kept so the next attempt
-  /// can resume it.
   void cancel(int id) {
     final subscription = _subscriptions.remove(id);
-    if (subscription == null) return;
-    unawaited(subscription.cancel());
     _set(id, null);
     final finisher = _finishers.remove(id);
     if (finisher != null && !finisher.isCompleted) finisher.complete(false);
+    if (subscription != null) unawaited(subscription.cancel());
   }
 
   Future<bool> _run(Book book) async {

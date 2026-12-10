@@ -37,9 +37,6 @@ final class LibraryBook {
       ? book.format
       : BookFormat.fromUri(Uri(path: localFileName));
 
-  /// Returns a copy with the given fields replaced. Fields can be replaced but
-  /// not cleared; clearing local state goes through the repository, which
-  /// reloads from the database.
   LibraryBook copyWith({
     Book? book,
     String? localFileName,

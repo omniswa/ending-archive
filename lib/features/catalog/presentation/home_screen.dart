@@ -91,7 +91,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const SizedBox(width: 8),
                   Text(
                     query.filter == BookFilter.all
-                        ? 'Ending Archive'
+                        ? 'Library'
                         : query.filter.label,
                   ),
                 ],

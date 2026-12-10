@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/di/providers.dart';
 import '../../library/domain/library_book.dart';
 import '../../library/domain/reading_position.dart';
 import '../../settings/domain/reader_settings.dart';
@@ -11,8 +14,10 @@ import '../domain/text_decoder.dart';
 import '../domain/text_page_range.dart';
 import 'position_saver.dart';
 
-/// Everything that decides how a text page set is produced. Two equal specs
-/// produce identical pages, so an equal spec never triggers re-pagination.
+final textPaginationCacheProvider = Provider<TextPaginationCache>(
+  (ref) => TextPaginationCache(ref.watch(databaseProvider)),
+);
+
 final class PaginationSpec {
   const PaginationSpec({
     required this.maxWidth,
@@ -55,8 +60,14 @@ final class PaginationSpec {
   );
 }
 
-/// Owns the state of one open text book: loading, pagination, the reading
-/// position and page jumps. The widget only renders what this exposes.
+final class _PendingJump {
+  const _PendingJump(this.page, {required this.restoring});
+
+  final int page;
+
+  final bool restoring;
+}
+
 class TextReaderController with WidgetsBindingObserver {
   TextReaderController({
     required this.item,
@@ -68,18 +79,15 @@ class TextReaderController with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
   }
 
+  static const int _maxSyncAttempts = 5;
+  static const Duration _animatedJump = Duration(milliseconds: 220);
+
   final LibraryBook item;
   final File file;
   final TextPaginationCache _paginationCache;
   final PositionSaver _saver;
-
-  /// Current position, for the scrubber. Null until the first page is shown.
   final ValueNotifier<ReadingPosition?> position = ValueNotifier(null);
-
-  /// Pages produced so far while paginating (throttled).
   final ValueNotifier<int> pagesGenerated = ValueNotifier(0);
-
-  /// The decoded book text.
   late final Future<String> source = _load();
 
   Future<PaginatedText?>? _pagination;
@@ -91,13 +99,17 @@ class TextReaderController with WidgetsBindingObserver {
 
   List<TextPageRange>? _pages;
   int? _anchor;
-  bool _restoring = false;
-  int? _pendingPage;
   double _pageStride = 0;
   bool _disposed = false;
 
+  _PendingJump? _jump;
+  bool _syncScheduled = false;
+  int _syncAttempts = 0;
+
   PageController? _pager;
   ScrollController? _scroll;
+
+  bool get _restoring => _jump?.restoring ?? false;
 
   // ---- Loading and pagination ----------------------------------------------
 
@@ -111,8 +123,6 @@ class TextReaderController with WidgetsBindingObserver {
     return text;
   }
 
-  /// Paginates [text] for [spec]. Calling again with the same inputs returns
-  /// the same future; different inputs cancel the pagination in flight.
   Future<PaginatedText?> paginate(String text, PaginationSpec spec) {
     final existing = _pagination;
     if (existing != null &&
@@ -129,65 +139,65 @@ class TextReaderController with WidgetsBindingObserver {
     _paginationSpec = spec;
     final progressTimer = Stopwatch()..start();
 
-    // The microtask runs after the current build, so resetting the progress
-    // notifier here never notifies a listener in the middle of a build.
-    return _pagination = Future<PaginatedText?>.microtask(() {
-      if (_disposed) return null;
-      pagesGenerated.value = 0;
-      return paginateText(
-        text,
-        cacheKey: _documentKey,
-        loadCachedPages: (key, sourceLength) => _paginationCache.read(
-          bookId: item.book.id,
-          cacheKey: key,
-          sourceLength: sourceLength,
-        ),
-        saveCachedPages: (key, pages) => _paginationCache.write(
-          bookId: item.book.id,
-          cacheKey: key,
-          pages: pages,
-        ),
-        cancellationToken: token,
-        maxWidth: spec.maxWidth,
-        maxHeight: spec.maxHeight,
-        style: spec.style,
-        textDirection: spec.textDirection,
-        textScaler: spec.textScaler,
-        locale: spec.locale,
-        textAlign: spec.textAlign,
-        onProgress: (pageCount) {
-          if (_disposed ||
-              generation != _generation ||
-              progressTimer.elapsed < const Duration(milliseconds: 100)) {
-            return;
+    return _pagination =
+        Future<PaginatedText?>.microtask(() {
+          if (_disposed) return null;
+          pagesGenerated.value = 0;
+          return paginateText(
+            text,
+            cacheKey: _documentKey,
+            loadCachedPages: (key, sourceLength) => _paginationCache.read(
+              bookId: item.book.id,
+              cacheKey: key,
+              sourceLength: sourceLength,
+            ),
+            saveCachedPages: (key, pages) => _paginationCache.write(
+              bookId: item.book.id,
+              cacheKey: key,
+              pages: pages,
+            ),
+            cancellationToken: token,
+            maxWidth: spec.maxWidth,
+            maxHeight: spec.maxHeight,
+            style: spec.style,
+            textDirection: spec.textDirection,
+            textScaler: spec.textScaler,
+            locale: spec.locale,
+            textAlign: spec.textAlign,
+            onProgress: (pageCount) {
+              if (_disposed ||
+                  generation != _generation ||
+                  progressTimer.elapsed < const Duration(milliseconds: 100)) {
+                return;
+              }
+              progressTimer.reset();
+              pagesGenerated.value = pageCount;
+            },
+          );
+        }).then((result) {
+          if (result != null && !_disposed && generation == _generation) {
+            _attachPages(result.pages);
           }
-          progressTimer.reset();
-          pagesGenerated.value = pageCount;
-        },
-      );
-    });
+          return result;
+        });
   }
 
-  /// Call with the pages the view is about to show. A different page set
-  /// (after a font or orientation change) restores the reading anchor.
-  void attachPages(List<TextPageRange> pages) {
+  void _attachPages(List<TextPageRange> pages) {
     if (identical(_pages, pages)) return;
-    final isFirst = _pages == null;
+    final firstTime = _pages == null;
     _pages = pages;
     final page = pageForAnchor(pages);
-    if (isFirst) {
+    if (firstTime) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_disposed) _record(page, offset: _anchor);
       });
     } else {
-      _restoring = true;
-      _pendingPage = page;
+      _queueJump(page, restoring: true);
     }
   }
 
   // ---- Position -------------------------------------------------------------
 
-  /// The 1-based page that holds the saved reading anchor.
   int pageForAnchor(List<TextPageRange> pages) {
     final anchor = _anchor;
     if (anchor != null) return pageIndexForOffset(pages, anchor) + 1;
@@ -234,7 +244,6 @@ class TextReaderController with WidgetsBindingObserver {
     if (position.value?.page != page) _record(page);
   }
 
-  /// For `PageView.onPageChanged`.
   void onPagerPageChanged(int index) {
     if (!_restoring) _record(index + 1);
   }
@@ -256,70 +265,73 @@ class TextReaderController with WidgetsBindingObserver {
 
   // ---- Jumps ----------------------------------------------------------------
 
-  void jumpToPage(int page, ScrollLayout layout) {
-    final count = _pages?.length ?? item.position?.pageCount ?? page;
-    final targetPage = page.clamp(1, count).toInt();
+  bool _jumpNow(int page, ScrollLayout layout, {bool animate = false}) {
     if (layout == ScrollLayout.vertical) {
       final controller = _scroll;
-      if (controller?.hasClients == true && _pageStride > 0) {
-        _pendingPage = null;
-        controller!.animateTo(
-          (targetPage - 1) * _pageStride,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeInOut,
+      if (controller == null || !controller.hasClients || _pageStride <= 0) {
+        return false;
+      }
+      final offset = (page - 1) * _pageStride;
+      if (animate) {
+        unawaited(
+          controller.animateTo(
+            offset,
+            duration: _animatedJump,
+            curve: Curves.easeInOut,
+          ),
         );
       } else {
-        _pendingPage = targetPage;
+        controller.jumpTo(offset);
       }
-      return;
+      return true;
     }
     final controller = _pager;
-    if (controller?.hasClients != true) {
-      _pendingPage = targetPage;
+    if (controller == null || !controller.hasClients) return false;
+    controller.jumpToPage(page - 1);
+    return true;
+  }
+
+  void _queueJump(int page, {required bool restoring}) {
+    _jump = _PendingJump(page, restoring: restoring);
+    _syncAttempts = 0;
+  }
+
+  void jumpToPage(int page, ScrollLayout layout) {
+    final count = _pages?.length ?? item.position?.pageCount ?? page;
+    final target = page.clamp(1, count).toInt();
+    if (_jumpNow(target, layout, animate: true)) {
+      _jump = null;
     } else {
-      _pendingPage = null;
-      controller!.jumpToPage(targetPage - 1);
+      _queueJump(target, restoring: _restoring);
     }
   }
 
-  /// Call after the reader is built. Performs a jump that could not run
-  /// earlier because a controller had no clients yet.
-  void applyPendingJump({
-    required int pageCount,
-    required ScrollLayout scrollLayout,
-    required double pageStride,
-  }) {
-    if (_pendingPage == null) return;
+  void syncAfterBuild({required int pageCount, required ScrollLayout layout}) {
+    if (_jump == null || _syncScheduled) return;
+    _syncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed) return;
-      final page = _pendingPage;
-      if (page == null) return;
-      final target = page.clamp(1, pageCount).toInt();
-      var moved = false;
-      if (scrollLayout == ScrollLayout.vertical) {
-        final controller = _scroll;
-        if (controller != null && controller.hasClients && pageStride > 0) {
-          controller.jumpTo((target - 1) * pageStride);
-          moved = true;
-        }
-      } else {
-        final controller = _pager;
-        if (controller != null && controller.hasClients) {
-          controller.jumpToPage(target - 1);
-          moved = true;
-        }
-      }
-      if (_restoring) {
-        _restoring = false;
-        _pendingPage = null;
-        _record(target, offset: _anchor);
-      } else if (moved) {
-        _pendingPage = null;
-      }
+      _syncScheduled = false;
+      if (!_disposed) _applyJump(pageCount, layout);
     });
   }
 
-  /// Keeps the reader on the same page when the layout or spacing changes.
+  void _applyJump(int pageCount, ScrollLayout layout) {
+    final pending = _jump;
+    if (pending == null) return;
+    final target = pending.page.clamp(1, pageCount).toInt();
+    if (!_jumpNow(target, layout) && ++_syncAttempts < _maxSyncAttempts) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (!_disposed) _applyJump(pageCount, layout);
+        })
+        ..scheduleFrame();
+      return;
+    }
+    _jump = null;
+    _syncAttempts = 0;
+    if (pending.restoring) _record(target, offset: _anchor);
+  }
+
   void onSettingsChanged(ReaderSettings? previous, ReaderSettings next) {
     final layoutChanged = previous?.scrollLayout != next.scrollLayout;
     final spacingChanged = previous?.pageGap != next.pageGap;
@@ -329,18 +341,7 @@ class TextReaderController with WidgetsBindingObserver {
     }
     final pages = _pages;
     if (pages == null) return;
-    final page = pageForAnchor(pages);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed) return;
-      if (next.scrollLayout == ScrollLayout.vertical &&
-          _scroll?.hasClients == true &&
-          _pageStride > 0) {
-        _scroll!.jumpTo((page - 1) * _pageStride);
-      } else if (next.scrollLayout == ScrollLayout.horizontal &&
-          _pager?.hasClients == true) {
-        _pager!.jumpToPage(page - 1);
-      }
-    });
+    _queueJump(pageForAnchor(pages), restoring: true);
   }
 
   // ---- Lifecycle ------------------------------------------------------------

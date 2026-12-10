@@ -36,20 +36,10 @@ const _maxCachedPageRanges = 50000;
 var _cachedPageRangeCount = 0;
 final RegExp _whitespace = RegExp(r'\s');
 
-/// Bump whenever pagination inputs change, so persisted pages made with older
-/// inputs are never reused. (3: text alignment included in the cache key.)
-const _paginationCacheFormatVersion = 3;
+const _paginationCacheFormatVersion = 1;
 
-/// How much text is laid out in one go. Larger chunks mean fewer layouts but
-/// longer main-thread stalls between yields.
 const _initialChunkLength = 8000;
 
-/// Splits [source] into pages that fit [maxWidth] x [maxHeight].
-///
-/// Instead of binary-searching every page end with repeated full-page layouts,
-/// this lays out a whole chunk of text once and cuts it at line boundaries
-/// using the line metrics. Each page therefore costs one position lookup
-/// rather than ~12 layouts.
 Future<PaginatedText?> paginateText(
   String source, {
   String? cacheKey,
@@ -184,8 +174,7 @@ Future<List<TextPageRange>?> _layoutPages(
       painter
         ..text = TextSpan(text: text.substring(start, end), style: style)
         ..layout(maxWidth: maxWidth);
-      // Offsets (relative to `start`) at which a page begins; always begins
-      // with 0.
+
       final starts = _pageStarts(painter, maxHeight);
 
       if (isLast) {
@@ -199,13 +188,10 @@ Future<List<TextPageRange>?> _layoutPages(
       }
 
       if (starts.length < 2) {
-        // Not even one full page in this chunk: look at more text.
         chunkLength *= 2;
         continue;
       }
 
-      // The last page in a chunk may continue past the chunk, so it is laid
-      // out again as the first page of the next chunk.
       for (var i = 0; i < starts.length - 1; i++) {
         addPage(start + starts[i], start + starts[i + 1]);
       }
@@ -220,9 +206,6 @@ Future<List<TextPageRange>?> _layoutPages(
   return pages;
 }
 
-/// Offsets (into the laid-out text) where each page begins, from the painter's
-/// line metrics. Blank lines at the top of a page are ignored, matching the
-/// trimmed text the reader actually draws.
 List<int> _pageStarts(TextPainter painter, double maxHeight) {
   final lines = painter.computeLineMetrics();
   final starts = <int>[0];
@@ -231,7 +214,6 @@ List<int> _pageStarts(TextPainter painter, double maxHeight) {
 
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
-    // Use unrounded ascent/descent: LineMetrics.height is rounded.
     final top = line.baseline - line.ascent;
     final bottom = line.baseline + line.descent;
 
@@ -247,7 +229,7 @@ List<int> _pageStarts(TextPainter painter, double maxHeight) {
       if (lineStart > starts.last) starts.add(lineStart);
       pageTop = top;
       hasContent = false;
-      i--; // Re-examine this line as the first line of the new page.
+      i--;
       continue;
     }
     if (!hasContent) {

@@ -6,10 +6,6 @@ import 'package:sqflite/sqflite.dart';
 import '../../../core/database/app_database.dart';
 import '../domain/text_page_range.dart';
 
-/// Persists computed pages so reopening a book skips pagination.
-///
-/// Each (font size, orientation, text scale, ...) combination adds an entry,
-/// so only the [maxEntriesPerBook] most recently used ones are kept per book.
 final class TextPaginationCache {
   const TextPaginationCache(this._database, {this.maxEntriesPerBook = 6});
 
@@ -67,7 +63,6 @@ final class TextPaginationCache {
 
     if (pages.isEmpty) return _discard(bookId, cacheKey);
 
-    // Mark as recently used so it survives eviction.
     await _database.update(
       _table,
       {'last_used': DateTime.now().millisecondsSinceEpoch},
@@ -102,7 +97,6 @@ final class TextPaginationCache {
         'last_used': DateTime.now().millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-      // Evict everything but the most recently used entries for this book.
       await txn.rawDelete(
         'DELETE FROM $_table WHERE book_id = ? AND cache_key NOT IN ('
         'SELECT cache_key FROM $_table WHERE book_id = ? '

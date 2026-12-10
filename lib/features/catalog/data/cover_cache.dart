@@ -18,11 +18,9 @@ class CoverCache {
 
   static String keyFor(Book book) => '${book.coverUrl}#v${book.version}';
 
-  /// Downloads missing covers with up to [concurrency] requests at a time.
   Future<void> prefetch(List<Book> books, {int concurrency = 4}) async {
     var next = 0;
     Future<void> worker() async {
-      // `next++` has no await in between, so workers never take the same book.
       while (next < books.length) {
         await _prefetchOne(books[next++]);
       }

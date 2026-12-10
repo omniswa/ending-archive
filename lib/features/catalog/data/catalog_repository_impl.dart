@@ -24,8 +24,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
   final Dio _dio;
   final UrlResolver _resolver;
   final File _cacheFile;
-
-  /// Remembers the ETag / Last-Modified of the cached copy, for revalidation.
   final File _validatorFile;
 
   @override
@@ -36,7 +34,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
         options: Options(
           responseType: ResponseType.plain,
           headers: {'Cache-Control': 'no-cache', ...await _validators()},
-          // 304 is a success here, not an error.
           validateStatus: (status) =>
               status != null &&
               ((status >= 200 && status < 300) || status == 304),
@@ -53,8 +50,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
             syncedAt: DateTime.now(),
           );
         }
-        // The cache vanished after we sent its validators; fall through to a
-        // plain re-download on the next refresh.
         throw const CatalogUnavailable();
       }
 
@@ -124,7 +119,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
     return null;
   }
 
-  /// Conditional-request headers, only if there is a cache to fall back on.
   Future<Map<String, String>> _validators() async {
     try {
       if (!await _cacheFile.exists() || !await _validatorFile.exists()) {
@@ -162,7 +156,6 @@ class CatalogRepositoryImpl implements CatalogRepository {
     }
   }
 
-  /// Records "validated just now" in the cache file's modification time.
   Future<void> _touchCache() async {
     try {
       await _cacheFile.setLastModified(DateTime.now());

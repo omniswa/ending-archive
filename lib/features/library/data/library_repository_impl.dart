@@ -14,7 +14,6 @@ import '../domain/library_book.dart';
 import '../domain/library_repository.dart';
 import '../domain/reading_position.dart';
 
-/// The server ignored or mismatched a resume request; start from scratch.
 final class _RestartDownload implements Exception {
   const _RestartDownload();
 }
@@ -29,7 +28,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
 
   static const String _table = AppDatabase.booksTable;
 
-  /// Text books are decoded into one in-memory string, so cap their size.
   static const int _maxTextBytes = 32 * 1024 * 1024;
 
   final Database _db;
@@ -91,7 +89,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
         (received, total) => out.add(DownloadProgress(received, total)),
       );
     } on Object catch (error, stack) {
-      // Ignored by the controller if the listener already cancelled.
       out.addError(error, stack);
     } finally {
       await out.close();
@@ -108,8 +105,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
     }
     await _booksDir.create(recursive: true);
 
-    // The partial file name depends on the book version and URL, so a partial
-    // download is only ever resumed against the same edition.
     final partial = _partialFor(book);
     await _deletePartials(book.id, except: partial);
 
@@ -126,7 +121,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
           if (attempt > 0) throw const DownloadFailed();
           await _deleteIfExists(partial);
         } on DioException catch (error) {
-          // 416: our partial is longer than (or unrelated to) the server file.
           if (error.response?.statusCode == 416 && attempt == 0) {
             await _deleteIfExists(partial);
             continue;
@@ -138,7 +132,7 @@ class LibraryRepositoryImpl implements LibraryRepository {
       try {
         await _validate(partial, book.format);
       } on DownloadFailed {
-        await _deleteIfExists(partial); // Corrupt: never resume from it.
+        await _deleteIfExists(partial);
         rethrow;
       }
 
@@ -176,14 +170,12 @@ class LibraryRepositoryImpl implements LibraryRepository {
       throw _failureFor(error);
     } on FileSystemException catch (error) {
       developer.log('Could not store download', error: error);
-      // errno 28 (ENOSPC): no space left on device.
       throw DownloadFailed(
         error.osError?.errorCode == 28
             ? 'Not enough storage space to save this book.'
             : 'Could not save the book to this device.',
       );
     } on IOException catch (error) {
-      // Connection dropped mid-stream. The partial file is kept for resuming.
       developer.log('Download interrupted', error: error);
       throw const DownloadFailed(
         'The connection was interrupted. Try again to resume.',
@@ -191,8 +183,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
     }
   }
 
-  /// Streams the book into [partial], resuming from its current length when
-  /// the server supports range requests.
   Future<void> _fetchInto(
     File partial,
     Book book,
@@ -215,10 +205,10 @@ class LibraryRepositoryImpl implements LibraryRepository {
 
     final resumed = response.statusCode == 206;
     if (resumed && _rangeStart(response.headers) != existing) {
-      unawaited(body.stream.listen((_) {}).cancel()); // Release the socket.
+      unawaited(body.stream.listen((_) {}).cancel());
       throw const _RestartDownload();
     }
-    if (!resumed) existing = 0; // 200: the server sent the whole file.
+    if (!resumed) existing = 0;
 
     final total = _totalLength(response.headers, existing, resumed);
     var received = existing;
@@ -226,7 +216,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
       mode: resumed ? FileMode.append : FileMode.write,
     );
     try {
-      // addStream applies back-pressure, so a slow disk slows the download.
       await sink.addStream(
         body.stream.map((chunk) {
           received += chunk.length;
@@ -247,7 +236,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
     return match == null ? null : int.tryParse(match.group(1)!);
   }
 
-  /// Full size of the book in bytes, or -1 when unknown.
   int _totalLength(Headers headers, int existing, bool resumed) {
     if (resumed) {
       final range = headers.value(HttpHeaders.contentRangeHeader);
@@ -332,8 +320,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
     }
   }
 
-  /// Text decoders handle UTF-8, Latin-1 and BOM-marked UTF-16. Anything else
-  /// containing NUL bytes is binary data.
   bool _looksLikeText(List<int> head) {
     if (head.length >= 2 &&
         ((head[0] == 0xFF && head[1] == 0xFE) ||
@@ -346,7 +332,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
   File _partialFor(Book book) =>
       File(p.join(_booksDir.path, '${book.id}_${_fingerprint(book)}.part'));
 
-  /// Stable 32-bit FNV-1a hash of the edition (version + URL).
   String _fingerprint(Book book) {
     var hash = 0x811c9dc5;
     for (final unit in '${book.version}|${book.fileUrl}'.codeUnits) {
@@ -356,7 +341,6 @@ class LibraryRepositoryImpl implements LibraryRepository {
     return hash.toRadixString(16).padLeft(8, '0');
   }
 
-  /// Deletes partial downloads of book [id], except the file [except].
   Future<void> _deletePartials(int id, {File? except}) async {
     if (!await _booksDir.exists()) return;
     await for (final entity in _booksDir.list()) {

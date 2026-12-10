@@ -38,6 +38,7 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
     widget.item.position,
   );
   late final PositionSaver _saver;
+  late final LibraryController _library;
 
   List<PdfOutlineNode> _outline = const [];
   bool _chromeVisible = true;
@@ -49,8 +50,9 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
   @override
   void initState() {
     super.initState();
+    _library = ref.read(libraryProvider.notifier)..readerOpened();
     _saver = PositionSaver(
-      save: ref.read(libraryProvider.notifier).savePosition,
+      save: _library.savePosition,
       bookId: widget.item.book.id,
     );
     _controller.addListener(_queueCapture);
@@ -64,6 +66,7 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView>
     _fitTimer?.cancel();
     _controller.removeListener(_queueCapture);
     _saver.flush();
+    _library.readerClosed();
     _position.dispose();
     super.dispose();
   }

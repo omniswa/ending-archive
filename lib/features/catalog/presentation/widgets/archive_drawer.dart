@@ -20,6 +20,8 @@ class ArchiveDrawer extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final filter = ref.watch(catalogQueryProvider.select((q) => q.filter));
     final index = _views.indexOf(filter);
+    final titleStyle = Theme.of(context).textTheme.headlineSmall
+        ?.copyWith(fontStyle: FontStyle.italic);
 
     return NavigationDrawer(
       selectedIndex: index < 0 ? null : index,
@@ -38,13 +40,9 @@ class ArchiveDrawer extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(28, 24, 16, 16),
           child: Row(
             children: [
-              const Icon(Icons.auto_stories_outlined),
+              Icon(Icons.auto_stories_outlined, color: titleStyle?.color),
               const SizedBox(width: 8),
-              Text(
-                'Ending Archive',
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(fontStyle: FontStyle.normal),
-              ),
+              Text('Ending Archive', style: titleStyle),
             ],
           ),
         ),
@@ -59,6 +57,10 @@ class ArchiveDrawer extends ConsumerWidget {
         const NavigationDrawerDestination(
           icon: Icon(Icons.play_lesson_outlined),
           label: Text('In Progress'),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+          child: Divider(),
         ),
         const NavigationDrawerDestination(
           icon: Icon(Icons.inventory_2_outlined),

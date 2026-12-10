@@ -129,7 +129,12 @@ class _ScrubberState extends State<_Scrubber> {
                     max: count.toDouble(),
                     value: value,
                     label: '$page',
+                    inactiveColor: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: 0.5),
                     onChanged: (value) => setState(() => _drag = value),
+                    showValueIndicator: page == value.round()
+                        ? ShowValueIndicator.onDrag
+                        : ShowValueIndicator.onlyForContinuous,
                     onChangeEnd: (value) {
                       final target = value.round();
                       setState(() {
@@ -143,11 +148,14 @@ class _ScrubberState extends State<_Scrubber> {
                 : const SizedBox(height: 48),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.1),
+            ),
             onPressed: widget.onPrompt,
             child: Text(
-              count > 0
-                  ? '$page / $count · ${(page * 100 / count).floor()}%'
-                  : '$page',
+              textAlign: TextAlign.center,
+              count > 0 ? '$page / $count' : '$page',
             ),
           ),
         ],

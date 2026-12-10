@@ -4,14 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/di/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/archive_message.dart';
 import '../../library/domain/library_book.dart';
 import '../../library/presentation/library_controller.dart';
 import '../../settings/domain/reader_settings.dart';
 import '../../settings/presentation/settings_controller.dart';
-import '../data/text_pagination_cache.dart';
 import '../data/text_paginator.dart';
 import 'reader_style.dart';
 import 'text_page_layout.dart';
@@ -30,7 +28,6 @@ class TextReaderView extends ConsumerStatefulWidget {
 }
 
 class _TextReaderViewState extends ConsumerState<TextReaderView> {
-  // A press counts as a tap if it is short and barely moves.
   static const double _tapSlop = 18;
   static const Duration _tapTimeout = Duration(milliseconds: 300);
 
@@ -42,31 +39,32 @@ class _TextReaderViewState extends ConsumerState<TextReaderView> {
   Offset _tapOrigin = Offset.zero;
   Duration _tapStartedAt = Duration.zero;
 
+  late final LibraryController _library;
+
   @override
   void initState() {
     super.initState();
+    _library = ref.read(libraryProvider.notifier)..readerOpened();
     _reader = TextReaderController(
       item: widget.item,
       file: widget.file,
-      paginationCache: TextPaginationCache(ref.read(databaseProvider)),
-      savePosition: ref.read(libraryProvider.notifier).savePosition,
+      paginationCache: ref.read(textPaginationCacheProvider),
+      savePosition: _library.savePosition,
     );
   }
 
   @override
   void dispose() {
     _reader.dispose();
+    _library.readerClosed();
     super.dispose();
   }
 
   // ---- Tap to toggle the chrome --------------------------------------------
-  //
-  // Raw pointer events are used instead of a GestureDetector so the tap does
-  // not compete with text selection in the gesture arena.
 
   void _onPointerDown(PointerDownEvent event) {
     if (_tapPointer != null) {
-      _tapPointer = null; // A second finger: not a tap.
+      _tapPointer = null;
       return;
     }
     _tapPointer = event.pointer;
@@ -87,7 +85,6 @@ class _TextReaderViewState extends ConsumerState<TextReaderView> {
     final isTap =
         (event.position - _tapOrigin).distance <= _tapSlop &&
         event.timeStamp - _tapStartedAt < _tapTimeout;
-    // While text is selected, a tap just clears the selection.
     if (isTap && !_hasSelection) {
       setState(() => _chromeVisible = !_chromeVisible);
     }
@@ -224,7 +221,6 @@ class _TextReaderViewState extends ConsumerState<TextReaderView> {
         }
 
         final pages = result.pages;
-        _reader.attachPages(pages);
         final initialPage = _reader.pageForAnchor(pages);
 
         Widget buildPage(BuildContext context, int index) {
@@ -289,10 +285,9 @@ class _TextReaderViewState extends ConsumerState<TextReaderView> {
             itemBuilder: buildPage,
           );
         }
-        _reader.applyPendingJump(
+        _reader.syncAfterBuild(
           pageCount: pages.length,
-          scrollLayout: settings.scrollLayout,
-          pageStride: pageStride,
+          layout: settings.scrollLayout,
         );
 
         return SelectionArea(

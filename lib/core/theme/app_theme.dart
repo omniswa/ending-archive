@@ -20,8 +20,6 @@ abstract final class AppTheme {
   static const String serif = 'serif';
   static const String sans = 'sans-serif';
 
-  // Static finals are initialised lazily, once. Building a ThemeData runs
-  // ColorScheme.fromSeed, which is too expensive to repeat on every rebuild.
   static final ThemeData _light = _build(
     brightness: Brightness.light,
     surface: ArchivePalette.paper,
