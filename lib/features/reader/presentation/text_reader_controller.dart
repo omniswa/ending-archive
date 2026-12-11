@@ -236,7 +236,7 @@ class TextReaderController with WidgetsBindingObserver {
       return;
     }
     final page =
-        (controller.offset / _pageStride)
+        ((controller.offset + _pageStride / 2) / _pageStride)
             .floor()
             .clamp(0, pages.length - 1)
             .toInt() +

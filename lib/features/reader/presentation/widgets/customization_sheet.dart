@@ -13,7 +13,6 @@ Future<void> showCustomizationSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     builder: (_) => _CustomizationSheet(isPdf: isPdf),
   );
 }
@@ -48,6 +47,7 @@ class _CustomizationSheet extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                SizedBox(height: 16),
                 Row(
                   children: [
                     DecoratedBox(

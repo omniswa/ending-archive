@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
+import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/app_database.dart';
@@ -24,7 +27,8 @@ class LibraryRepositoryImpl implements LibraryRepository {
     required this._dio,
     required Directory documents,
   }) : _db = database,
-       _booksDir = Directory(p.join(documents.path, 'books'));
+       _booksDir = Directory(p.join(documents.path, 'books')),
+       _importsDir = Directory(p.join(documents.path, 'my_books'));
 
   static const String _table = AppDatabase.booksTable;
 
@@ -33,6 +37,7 @@ class LibraryRepositoryImpl implements LibraryRepository {
   final Database _db;
   final Dio _dio;
   final Directory _booksDir;
+  final Directory _importsDir;
 
   @override
   Future<Map<int, LibraryBook>> loadAll() async {
@@ -63,6 +68,169 @@ class LibraryRepositoryImpl implements LibraryRepository {
       await batch.commit(noResult: true);
     });
   }
+
+  @override
+  Future<bool> importBook(File source) async {
+    final format = switch (p.extension(source.path).toLowerCase()) {
+      '.pdf' => BookFormat.pdf,
+      '.txt' => BookFormat.text,
+      _ => BookFormat.unsupported,
+    };
+    if (format == BookFormat.unsupported) {
+      throw const DownloadFailed('Choose a .txt or .pdf file.');
+    }
+
+    try {
+      await _validate(source, format);
+    } on FileSystemException catch (error) {
+      developer.log('Could not read imported book', error: error);
+      throw const DownloadFailed('Could not read that file.');
+    }
+    if (await _isAlreadyImported(source)) return false;
+
+    await _importsDir.create(recursive: true);
+    final rows = await _db.rawQuery('SELECT MIN(id) AS min_id FROM $_table');
+    final minimumId = rows.first['min_id'] as int?;
+    final id = minimumId != null && minimumId < 0 ? minimumId - 1 : -1;
+    final fileName =
+        '${id}_${DateTime.now().microsecondsSinceEpoch}.${format.extension}';
+    final target = File(p.join(_importsDir.path, fileName));
+    final uri = target.uri;
+    final title = p.basenameWithoutExtension(source.path).trim();
+    final now = DateTime.now();
+    const author = 'Personal collection';
+    File? cover;
+
+    try {
+      await source.copy(target.path);
+      if (format == BookFormat.pdf) {
+        try {
+          cover = await _createPdfCover(target, fileName);
+        } on Exception catch (error, stack) {
+          developer.log(
+            'Could not render a cover for ${p.basename(source.path)}',
+            error: error,
+            stackTrace: stack,
+          );
+          await _deleteIfExists(_coverFileFor(fileName));
+        }
+      }
+      await _db.insert(_table, {
+        'id': id,
+        'title': title.isEmpty ? 'Untitled book' : title,
+        'author': author,
+        'added': now.toIso8601String(),
+        'cover_url': cover?.uri.toString() ?? '',
+        'file_url': uri.toString(),
+        'version': 'local',
+        'local_file': fileName,
+        'download_status': 'downloaded',
+        'downloaded_version': 'local',
+        'downloaded_url': uri.toString(),
+        'is_imported': 1,
+      });
+    } on FileSystemException catch (error) {
+      await _deleteIfExists(target);
+      await _deleteIfExists(_coverFileFor(fileName));
+      developer.log('Could not save imported book', error: error);
+      throw const DownloadFailed('Could not save that book to this device.');
+    } on Object {
+      await _deleteIfExists(target);
+      await _deleteIfExists(_coverFileFor(fileName));
+      rethrow;
+    }
+
+    return true;
+  }
+
+  Future<bool> _isAlreadyImported(File source) async {
+    final sourceLength = await source.length();
+    final rows = await _db.query(
+      _table,
+      columns: ['local_file'],
+      where: 'is_imported = 1 AND local_file IS NOT NULL',
+    );
+    for (final row in rows) {
+      final file = File(p.join(_importsDir.path, row['local_file']! as String));
+      if (await file.exists() &&
+          await file.length() == sourceLength &&
+          await _sameContents(source, file)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<bool> _sameContents(File first, File second) async {
+    final firstFile = await first.open();
+    final secondFile = await second.open();
+    try {
+      final length = await first.length();
+      var remaining = length;
+      while (remaining > 0) {
+        final size = remaining < 64 * 1024 ? remaining : 64 * 1024;
+        final firstChunk = await firstFile.read(size);
+        final secondChunk = await secondFile.read(size);
+        if (firstChunk.length != size || secondChunk.length != size) {
+          return false;
+        }
+        for (var index = 0; index < size; index++) {
+          if (firstChunk[index] != secondChunk[index]) return false;
+        }
+        remaining -= size;
+      }
+      return true;
+    } finally {
+      await firstFile.close();
+      await secondFile.close();
+    }
+  }
+
+  Future<File?> _createPdfCover(File pdf, String fileName) async {
+    final document = await PdfDocument.openFile(pdf.path);
+    try {
+      if (document.pages.isEmpty) return null;
+      final page = document.pages.first;
+      final longestSide = math.max(page.width, page.height);
+      if (!longestSide.isFinite || longestSide <= 0) return null;
+      final scale = 480 / longestSide;
+      final width = (page.width * scale).round().clamp(1, 480);
+      final height = (page.height * scale).round().clamp(1, 480);
+      final rendered = await page.render(
+        width: width,
+        height: height,
+        fullWidth: width.toDouble(),
+        fullHeight: height.toDouble(),
+      );
+      if (rendered == null) return null;
+      try {
+        final image = await rendered.createImage();
+        try {
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          if (data == null) return null;
+          final cover = _coverFileFor(fileName);
+          await cover.writeAsBytes(
+            data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+            flush: true,
+          );
+          return cover;
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        rendered.dispose();
+      }
+    } finally {
+      await document.dispose();
+    }
+  }
+
+  File _coverFileFor(String fileName) => File(
+    p.join(
+      _importsDir.path,
+      '${p.basenameWithoutExtension(fileName)}.cover.png',
+    ),
+  );
 
   // ---- Downloads ------------------------------------------------------------
 
@@ -364,7 +532,8 @@ class LibraryRepositoryImpl implements LibraryRepository {
   Future<File?> fileFor(LibraryBook item) async {
     final name = item.localFileName;
     if (name == null) return null;
-    final file = File(p.join(_booksDir.path, name));
+    final directory = item.isImported ? _importsDir : _booksDir;
+    final file = File(p.join(directory.path, name));
     return await file.exists() ? file : null;
   }
 
@@ -372,34 +541,68 @@ class LibraryRepositoryImpl implements LibraryRepository {
   Future<int> reconcileDownloads() async {
     final rows = await _db.query(
       _table,
-      columns: ['id', 'local_file'],
+      columns: ['id', 'local_file', 'is_imported'],
       where: 'local_file IS NOT NULL',
     );
-    final missing = <int>[];
+    final missingDownloads = <int>[];
+    final missingImports = <int>[];
     for (final row in rows) {
-      final file = File(p.join(_booksDir.path, row['local_file']! as String));
-      if (!await file.exists()) missing.add(row['id']! as int);
+      final isImported = row['is_imported'] == 1;
+      final directory = isImported ? _importsDir : _booksDir;
+      final file = File(p.join(directory.path, row['local_file']! as String));
+      if (!await file.exists()) {
+        final id = row['id']! as int;
+        if (isImported) {
+          missingImports.add(id);
+          await _deleteIfExists(_coverFileFor(row['local_file']! as String));
+        } else {
+          missingDownloads.add(id);
+        }
+      }
     }
-    if (missing.isEmpty) return 0;
+    if (missingDownloads.isEmpty && missingImports.isEmpty) return 0;
 
-    developer.log('Forgetting ${missing.length} downloads with missing files');
+    developer.log(
+      'Forgetting ${missingDownloads.length} downloads and '
+      '${missingImports.length} imported books with missing files',
+    );
     await _db.transaction((txn) async {
-      for (final id in missing) {
+      for (final id in [...missingDownloads, ...missingImports]) {
         await txn.delete(
           AppDatabase.textPaginationCacheTable,
           where: 'book_id = ?',
           whereArgs: [id],
         );
+      }
+      for (final id in missingImports) {
+        await txn.delete(_table, where: 'id = ?', whereArgs: [id]);
+      }
+      for (final id in missingDownloads) {
         await txn.update(_table, _noDownload, where: 'id = ?', whereArgs: [id]);
       }
     });
-    return missing.length;
+    return missingDownloads.length + missingImports.length;
   }
 
   @override
   Future<void> deleteDownload(int id) async {
-    final name = await _localFileName(id);
-    if (name != null) await _deleteFile(name);
+    final rows = await _db.query(
+      _table,
+      columns: ['local_file', 'is_imported'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final name = rows.first['local_file'] as String?;
+    final isImported = rows.first['is_imported'] == 1;
+    if (name != null) {
+      if (isImported) {
+        await _deleteIfExists(File(p.join(_importsDir.path, name)));
+        await _deleteIfExists(_coverFileFor(name));
+      } else {
+        await _deleteFile(name);
+      }
+    }
     await _deletePartials(id);
     await _db.transaction((txn) async {
       await txn.delete(
@@ -407,7 +610,11 @@ class LibraryRepositoryImpl implements LibraryRepository {
         where: 'book_id = ?',
         whereArgs: [id],
       );
-      await txn.update(_table, _noDownload, where: 'id = ?', whereArgs: [id]);
+      if (isImported) {
+        await txn.delete(_table, where: 'id = ?', whereArgs: [id]);
+      } else {
+        await txn.update(_table, _noDownload, where: 'id = ?', whereArgs: [id]);
+      }
     });
   }
 
@@ -415,8 +622,11 @@ class LibraryRepositoryImpl implements LibraryRepository {
   Future<void> deleteAllDownloads() async {
     if (await _booksDir.exists()) await _booksDir.delete(recursive: true);
     await _db.transaction((txn) async {
-      await txn.delete(AppDatabase.textPaginationCacheTable);
-      await txn.update(_table, _noDownload);
+      await txn.delete(
+        AppDatabase.textPaginationCacheTable,
+        where: 'book_id IN (SELECT id FROM $_table WHERE is_imported = 0)',
+      );
+      await txn.update(_table, _noDownload, where: 'is_imported = 0');
     });
   }
 
@@ -530,6 +740,7 @@ class LibraryRepositoryImpl implements LibraryRepository {
       lastReadAt: lastRead == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(lastRead),
+      isImported: row['is_imported'] == 1,
     );
   }
 }

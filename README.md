@@ -15,34 +15,6 @@ Feature-first, with `domain` (entities and repository contracts), `data`
   Repositories are exposed by their interfaces.
 * **Lints:** `flutter_lints` plus strict casts, inference and raw types.
 
-## Packages
-
-| Package | Use |
-|---|---|
-| `pdfrx` 3.5.0 (pinned) | PDFium-based viewer: lazy page rendering, pinch zoom, paging, outline |
-| `material_ui` | Material widgets (`package:flutter/material.dart` is deprecated since 3.50) |
-| `flutter_riverpod` | State and dependency injection |
-| `dio` | Catalog fetch and cancellable downloads |
-| `sqflite`, `path`, `path_provider` | Metadata, progress and files |
-| `shared_preferences` | Reader and theme settings |
-| `cached_network_image`, `flutter_cache_manager` | Cover disk cache |
-
-Typography uses Android's built-in serif and sans-serif families, so it works
-offline without bundled or downloaded fonts.
-
-### Android native requirements (pdfrx)
-
-* PDFium is bundled through Dart **native assets** (`pdfium_flutter`). The binary
-  is downloaded **at build time**, so the first build needs network access.
-* Install the NDK: Android Studio > SDK Manager > SDK Tools > NDK (Side by side).
-  Keep the generated `ndkVersion = flutter.ndkVersion` unless Gradle asks for a
-  newer one.
-* ABIs: arm64-v8a, armeabi-v7a, x86, x86_64. `flutter build appbundle` or
-  `flutter build apk --split-per-abi` keeps downloads smaller.
-* `minSdk` is Flutter's default.
-* `pdfrx` 3.x is very new and releasing often. Upgrade deliberately and re-test
-  the reader.
-
 ## URL resolution
 
 `core/utils/url_resolver.dart`:
@@ -81,28 +53,9 @@ reader, `.txt` in the text reader, anything else is reported as unsupported.
   (`PdfViewerParams.pageImageColorFilter`), so the surrounding UI is not
   filtered. Night inverts lightness while roughly keeping hue; photos will still
   look inverted in brightness.
-* **PDFs** always fit page width. Page spacing sets the gap between pages.
 * **Text books** are split into viewport-fitted sections. They can be read with
-  continuous vertical scrolling or horizontal page swipes; position is saved by
-  section, not by scroll offset within it.
+  continuous vertical scrolling or horizontal page swipes.
 * The scrolling choice applies to both readers; page spacing applies to PDFs
   and continuous text scrolling.
 * **Percent** is current page / total pages; the last page counts as finished.
 * **Reset to default** restores all display settings and the app theme.
-
-## First-run checklist
-
-Items marked * rely on `pdfrx` behaviour that only a device can confirm.
-
-- [ ] `flutter analyze` is clean
-- [ ] Catalog and covers load; airplane mode still shows them
-- [ ] A text book opens and resumes on the same section
-- [ ] A multi-hundred-page PDF downloads, opens and scrolls smoothly*
-- [ ] Close and reopen a PDF: same page, position and zoom*
-- [ ] Switch scrolling and spacing mid-book: the page is kept*
-- [ ] Page swipe fits width in portrait and landscape*
-- [ ] Single tap and double tap behave as described*
-- [ ] Sepia and Night update immediately*
-- [ ] Contents button appears for a PDF with bookmarks
-- [ ] Bump a book's `version`: UPDATE appears
-- [ ] Release APK reaches the network (permission in step 4)

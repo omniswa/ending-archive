@@ -9,6 +9,7 @@ final class LibraryBook {
     this.downloadedUrl,
     this.position,
     this.lastReadAt,
+    this.isImported = false,
   });
 
   final Book book;
@@ -17,6 +18,7 @@ final class LibraryBook {
   final String? downloadedUrl;
   final ReadingPosition? position;
   final DateTime? lastReadAt;
+  final bool isImported;
 
   bool get isDownloaded => localFileName != null;
 
@@ -44,6 +46,7 @@ final class LibraryBook {
     String? downloadedUrl,
     ReadingPosition? position,
     DateTime? lastReadAt,
+    bool? isImported,
   }) => LibraryBook(
     book: book ?? this.book,
     localFileName: localFileName ?? this.localFileName,
@@ -51,5 +54,6 @@ final class LibraryBook {
     downloadedUrl: downloadedUrl ?? this.downloadedUrl,
     position: position ?? this.position,
     lastReadAt: lastReadAt ?? this.lastReadAt,
+    isImported: isImported ?? this.isImported,
   );
 }

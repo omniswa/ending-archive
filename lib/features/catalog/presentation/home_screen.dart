@@ -160,8 +160,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 220,
         childAspectRatio: 0.66,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
+        mainAxisSpacing: 16,
+        crossAxisSpacing: 16,
       ),
       itemCount: items.length,
       itemBuilder: (context, index) {

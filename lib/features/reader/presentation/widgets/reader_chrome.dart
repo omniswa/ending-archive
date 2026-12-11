@@ -132,9 +132,7 @@ class _ScrubberState extends State<_Scrubber> {
                     inactiveColor: Theme.of(context).colorScheme.primary
                         .withValues(alpha: 0.5),
                     onChanged: (value) => setState(() => _drag = value),
-                    showValueIndicator: page == value.round()
-                        ? ShowValueIndicator.onDrag
-                        : ShowValueIndicator.onlyForContinuous,
+                    showValueIndicator: ShowValueIndicator.onDrag,
                     onChangeEnd: (value) {
                       final target = value.round();
                       setState(() {

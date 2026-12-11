@@ -20,6 +20,8 @@ abstract interface class LibraryRepository {
 
   Future<void> syncMetadata(List<Book> books);
 
+  Future<bool> importBook(File source);
+
   Stream<DownloadProgress> download(Book book);
 
   Future<File?> fileFor(LibraryBook item);

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../library/presentation/my_book.dart';
 import '../../../settings/domain/reader_settings.dart';
 import '../../../settings/presentation/about_screen.dart';
 import '../../../settings/presentation/settings_controller.dart';
@@ -21,7 +22,7 @@ class ArchiveDrawer extends ConsumerWidget {
     final filter = ref.watch(catalogQueryProvider.select((q) => q.filter));
     final index = _views.indexOf(filter);
     final titleStyle = Theme.of(context).textTheme.headlineSmall
-        ?.copyWith(fontStyle: FontStyle.italic);
+        ?.copyWith(fontStyle: FontStyle.normal, fontWeight: FontWeight.w600);
 
     return NavigationDrawer(
       selectedIndex: index < 0 ? null : index,
@@ -29,6 +30,10 @@ class ArchiveDrawer extends ConsumerWidget {
         final navigator = Navigator.of(context)..pop();
         if (selected < _views.length) {
           ref.read(catalogQueryProvider.notifier).filter(_views[selected]);
+        } else if (selected == _views.length) {
+          navigator.push(
+            MaterialPageRoute<void>(builder: (_) => const MyBooksScreen()),
+          );
         } else {
           navigator.push(
             MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
@@ -58,6 +63,10 @@ class ArchiveDrawer extends ConsumerWidget {
           icon: Icon(Icons.play_lesson_outlined),
           label: Text('In Progress'),
         ),
+        const NavigationDrawerDestination(
+          icon: Icon(Icons.bookmarks_outlined),
+          label: Text('My Books'),
+        ),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 28, vertical: 8),
           child: Divider(),
@@ -85,6 +94,11 @@ class _ThemeControl extends ConsumerWidget {
       settingsProvider.select((settings) => settings.themeMode),
     );
     final controller = ref.read(settingsProvider.notifier);
+    final isDark = switch (themeMode) {
+      AppThemeMode.system => Theme.of(context).brightness == Brightness.dark,
+      AppThemeMode.light => false,
+      AppThemeMode.dark => true,
+    };
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
@@ -92,41 +106,18 @@ class _ThemeControl extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('APP THEME', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final mode in AppThemeMode.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: mode == themeMode
-                      ? FilledButton.icon(
-                          onPressed: () => controller.update(
-                            (settings) => settings.copyWith(themeMode: mode),
-                          ),
-                          icon: Icon(_themeIcon(mode)),
-                          label: Text(mode.label),
-                        )
-                      : OutlinedButton.icon(
-                          onPressed: () => controller.update(
-                            (settings) => settings.copyWith(themeMode: mode),
-                          ),
-                          icon: Icon(_themeIcon(mode)),
-                          label: Text(mode.label),
-                        ),
-                ),
-            ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Dark mode'),
+            value: isDark,
+            onChanged: (value) => controller.update(
+              (settings) => settings.copyWith(
+                themeMode: value ? AppThemeMode.dark : AppThemeMode.light,
+              ),
+            ),
           ),
         ],
       ),
     );
-  }
-
-  static IconData _themeIcon(AppThemeMode mode) {
-    return switch (mode) {
-      AppThemeMode.system => Icons.brightness_auto_outlined,
-      AppThemeMode.light => Icons.light_mode_outlined,
-      AppThemeMode.dark => Icons.dark_mode_outlined,
-    };
   }
 }

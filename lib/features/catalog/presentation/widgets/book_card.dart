@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../library/domain/library_book.dart';
 import '../../../library/presentation/library_controller.dart';
 import '../../data/cover_cache.dart';
+import '../../domain/book.dart';
 import '../catalog_controller.dart';
 
 class BookCard extends ConsumerWidget {
@@ -46,20 +49,31 @@ class BookCard extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) => CachedNetworkImage(
-                  imageUrl: book.coverUrl.toString(),
-                  cacheKey: CoverCache.keyFor(book),
-                  cacheManager: ref.watch(coverCacheProvider).manager,
-                  fit: BoxFit.cover,
-                  memCacheWidth:
-                      (constraints.maxWidth *
-                              MediaQuery.devicePixelRatioOf(context))
-                          .round(),
-                  placeholder: (context, url) => const _CoverFallback(),
-                  errorWidget: (context, url, error) => const _CoverFallback(),
+              if (item.isImported)
+                book.coverUrl.scheme == 'file'
+                    ? Image.file(
+                        File(book.coverUrl.toFilePath()),
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            _PersonalCover(item: item),
+                      )
+                    : _PersonalCover(item: item)
+              else
+                LayoutBuilder(
+                  builder: (context, constraints) => CachedNetworkImage(
+                    imageUrl: book.coverUrl.toString(),
+                    cacheKey: CoverCache.keyFor(book),
+                    cacheManager: ref.watch(coverCacheProvider).manager,
+                    fit: BoxFit.cover,
+                    memCacheWidth:
+                        (constraints.maxWidth *
+                                MediaQuery.devicePixelRatioOf(context))
+                            .round(),
+                    placeholder: (context, url) => const _CoverFallback(),
+                    errorWidget: (context, url, error) =>
+                        const _CoverFallback(),
+                  ),
                 ),
-              ),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -74,7 +88,7 @@ class BookCard extends ConsumerWidget {
                   ),
                 ),
               ),
-              Positioned(top: 8, left: 8, child: _Badge(label: badge)),
+              Positioned(top: 8, right: 8, child: _Badge(label: badge)),
               Positioned(
                 left: 12,
                 right: 12,
@@ -122,10 +136,13 @@ class BookCard extends ConsumerWidget {
   }
 
   String _badge() {
+    if (item.isImported) {
+      return item.localFormat == BookFormat.pdf ? 'PDF' : 'TXT';
+    }
     if (item.updateAvailable) return 'UPDATE';
     if (item.isFinished) return 'FINISHED';
     if (item.isInProgress) return '${(item.progress * 100).floor()}%';
-    return item.isDownloaded ? 'SAVED' : 'NEW TO YOU';
+    return item.isDownloaded ? 'SAVED' : 'UNREAD';
   }
 }
 
@@ -166,6 +183,71 @@ class _CoverFallback extends StatelessWidget {
           Icons.auto_stories_outlined,
           color: ArchivePalette.brass,
           size: 40,
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonalCover extends StatelessWidget {
+  const _PersonalCover({required this.item});
+
+  final LibraryBook item;
+
+  static const List<Color> _palettes = [
+    Color(0xFF49352A),
+    Color(0xFF34413D),
+    Color(0xFF40364A),
+    Color(0xFF55413A),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final book = item.book;
+    final palette = _palettes[book.id.abs() % _palettes.length];
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [palette, const Color(0xFF201A17)],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              item.localFormat == BookFormat.pdf
+                  ? Icons.picture_as_pdf_outlined
+                  : Icons.notes_outlined,
+              color: ArchivePalette.brass,
+              size: 28,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              book.title,
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: ArchivePalette.parchment,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(width: 36, height: 2, color: ArchivePalette.brass),
+            const SizedBox(height: 8),
+            Text(
+              item.localFormat.extension.toUpperCase(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: ArchivePalette.parchmentSoft,
+                letterSpacing: 1.4,
+              ),
+            ),
+          ],
         ),
       ),
     );
